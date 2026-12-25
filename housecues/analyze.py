@@ -41,6 +41,7 @@ def analyze(
     detector: vocals.VocalDetector,
     *,
     strict: bool = False,
+    memory_slots: int = cues.MAX_MEMORY_CUES,
     progress: Callable[[float], None] = lambda _: None,
 ) -> Result:
     stereo = audio.load(path)
@@ -72,7 +73,7 @@ def analyze(
     bar_seconds = 4 * float(np.median(np.diff(beats.times)))
     sections = vocals.find_sections(level, share, bar_seconds)
     return Result(
-        cues=cues.plan(beats, found, sections, first),
+        cues=cues.plan(beats, found, sections, first, memory_slots),
         duration=duration,
         tempos=tempos,
         grid=beats,

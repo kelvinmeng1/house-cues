@@ -80,9 +80,13 @@ def test_export_keeps_track_details_and_leaves_out_cued_tracks(opened, tmp_path)
     assert opened.tracks["11"].element.find("POSITION_MARK") is None
 
 
-def test_export_keeps_the_single_memory_cue_and_the_limit_of_ten(opened, tmp_path):
+def test_single_memory_cue_is_kept_and_counts_towards_the_limit(opened, tmp_path):
     opened.include_single_memory = True
-    opened.results = {"13": result([Cue(float(i), -1, f"Phrase {i}", "phrase") for i in range(1, 11)], tmp_path)}
+    phrases = [Cue(float(i), -1, f"Phrase {i}", "phrase") for i in range(1, 11)]
+    opened.results = {"13": result(phrases[:9], tmp_path)}
+    assert opened.track("13")["memorySlots"] == 9
+    with pytest.raises(ValueError, match="memory cues"):
+        opened.set_cues("13", [c.to_dict() for c in phrases])
     opened.export(str(tmp_path / "out.xml"), ["13"])
     marks = ET.parse(tmp_path / "out.xml").getroot().findall(".//POSITION_MARK")
     assert len(marks) == 10

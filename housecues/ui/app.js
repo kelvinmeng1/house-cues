@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const audio = $("audio");
-const MEMORY = -1, MAX_MEMORY = 10, ZOOM_SECONDS = 16, WAVE_RATE = 50;
+const MEMORY = -1, ZOOM_SECONDS = 16, WAVE_RATE = 50;
 const css = getComputedStyle(document.documentElement);
 const color = (kind) => css.getPropertyValue("--" + kind).trim() || css.getPropertyValue("--other").trim();
 
@@ -240,8 +240,8 @@ function drawCues() {
     row.onclick = () => select(cue);
     return row;
   }));
-  $("addMemory").disabled = memory.length >= MAX_MEMORY;
-  $("addMemory").title = memory.length >= MAX_MEMORY ? "rekordbox keeps up to 10 memory cues per track" : "";
+  $("addMemory").disabled = memory.length >= data.memorySlots;
+  $("addMemory").title = memory.length >= data.memorySlots ? "rekordbox keeps up to 10 memory cues per track" : "";
   $("selected").hidden = !selected;
   $("noneSelected").hidden = !!selected;
   if (selected) $("selectedName").textContent = `${selected.name}, ${time(selected.time)}`;

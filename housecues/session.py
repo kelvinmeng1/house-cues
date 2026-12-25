@@ -17,7 +17,7 @@ from .cues import MAX_MEMORY_CUES, MEMORY, Cue
 from .grid import Tempo
 from .vocals import VocalDetector
 
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 
 
 def data_folder() -> Path:
@@ -86,12 +86,19 @@ class Session:
             return False
         return track.has_cues
 
+    @staticmethod
+    def _memory_slots(track: rbxml.Track) -> int:
+        """Memory cues there is room for, after any the track already has."""
+        return max(0, MAX_MEMORY_CUES - track.memory_cues)
+
     # Analysis
 
     def _cache_file(self, track: rbxml.Track, strict: bool) -> Path:
         info = os.stat(track.path)
         source = [tuple(asdict(t).values()) for t in track.tempos] if track.element is not None else "estimated"
-        key = json.dumps([CACHE_VERSION, track.path, info.st_mtime_ns, info.st_size, source, strict])
+        key = json.dumps(
+            [CACHE_VERSION, track.path, info.st_mtime_ns, info.st_size, source, strict] + [self._memory_slots(track)]
+        )
         return self.cache / (hashlib.sha1(key.encode()).hexdigest() + ".json")
 
     def _analyze(self, track: rbxml.Track, strict: bool) -> dict:
@@ -117,7 +124,14 @@ class Session:
 
         # An estimated grid is stored on the track later, so never feed one back in as if it were real.
         tempos = track.tempos if track.element is not None else []
-        result = analyze(track.path, tempos, self._detector, strict=strict, progress=report)
+        result = analyze(
+            track.path,
+            tempos,
+            self._detector,
+            strict=strict,
+            memory_slots=self._memory_slots(track),
+            progress=report,
+        )
         found = [c.to_dict() for c in result.cues]
         data = {
             "cues": found,
@@ -203,9 +217,9 @@ class Session:
         pads = [c.number for c in parsed if c.number != MEMORY]
         if len(pads) != len(set(pads)) or any(not 0 <= p <= 7 for p in pads):
             raise ValueError("Each pad from A to H can hold one hot cue")
-        if len(parsed) - len(pads) > MAX_MEMORY_CUES:
-            raise ValueError(f"rekordbox keeps up to {MAX_MEMORY_CUES} memory cues per track")
         with self.lock:
+            if len(parsed) - len(pads) > self._memory_slots(self.tracks[track_id]):
+                raise ValueError(f"rekordbox keeps up to {MAX_MEMORY_CUES} memory cues per track")
             data = self.results[track_id]
             data["cues"] = [c.to_dict() for c in parsed]
             Path(data["file"]).write_text(json.dumps({k: v for k, v in data.items() if k != "file"}))
@@ -218,9 +232,6 @@ class Session:
                     continue
                 track = self.tracks[i]
                 cues = [Cue(**c) for c in self.results[i]["cues"]]
-                if track.memory_cues:  # keep the one already there, within rekordbox's limit
-                    memory = [c for c in cues if c.number == MEMORY][: MAX_MEMORY_CUES - track.memory_cues]
-                    cues = [c for c in cues if c.number != MEMORY] + memory
                 items.append((track, cues))
             if not items:
                 raise ValueError("No tracks with new cues to export")
@@ -265,4 +276,5 @@ class Session:
 
     def track(self, track_id: str) -> dict:
         with self.lock:
-            return {k: v for k, v in self.results[track_id].items() if k != "file"}
+            data = {k: v for k, v in self.results[track_id].items() if k != "file"}
+            return data | {"memorySlots": self._memory_slots(self.tracks[track_id])}

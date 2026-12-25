@@ -1,0 +1,75 @@
+# House Cues
+
+Sets cues on your house tracks for rekordbox, so you don't have to do it by hand.
+
+- **Memory cues** on every 16-measure phrase, named Phrase 1, Phrase 2 and so on.
+- **Hot cue A** on the first beat.
+- **Hot cues B to G** where vocals come in and go out, for the three longest vocal sections. H stays free for you.
+
+Tracks that already have cues are skipped. The app never touches your rekordbox library: it saves an XML file that you import yourself. All analysis happens on your computer.
+
+![The House Cues window](docs/window.png)
+
+## Install
+
+You need a Mac with macOS 14 or later.
+
+1. Download the zip for your Mac (Apple silicon or Intel) from the Releases page and open it.
+2. Move **House Cues** to your Applications folder and open it.
+3. The app is not signed with a paid Apple certificate, so macOS blocks it the first time. Open **System Settings > Privacy & Security**, scroll down and press **Open Anyway**.
+
+## Use
+
+1. In rekordbox, choose **File > Export Collection in xml format**. Export again whenever you have added or edited tracks, because importing the cues also brings back the track details from this file.
+2. In House Cues, press **Open rekordbox XML** and pick a playlist.
+3. Select tracks and press **Find cues**. A track takes a few seconds to about half a minute.
+4. Check the result. Press a pad to jump to its cue, and an empty pad to set one. The arrow keys move the selected cue by a beat, or by a measure with Shift. Space plays.
+5. Press **Export**.
+
+### Import the cues into rekordbox
+
+First time only:
+
+1. Open **Preferences > View > Layout** and tick **rekordbox xml**.
+2. In **Preferences > Advanced > Database**, set **Imported Library** to the file you saved.
+
+Every time:
+
+1. Press the refresh button beside **rekordbox xml** in the sidebar.
+2. Open **rekordbox xml > Playlists > House Cues**.
+3. Select all the tracks in the list, right-click them and choose **Import To Collection**.
+
+Right-click the *tracks*, not the playlist. Since version 5.6.1, importing a playlist [does not update tracks you already have](https://www.mixo.dj/guides/rekordbox-xml-import-bug). Try one or two tracks first.
+
+## Good to know
+
+- **Cues are only as good as the beatgrid.** They land on rekordbox's own beats, so fix the grid first if it is off.
+- **Phrases are not always 16 measures.** If a track clearly has a shorter or longer section, the app follows the music and carries on in 16s from there. Tick **Make every phrase exactly 16 measures** to turn that off.
+- **rekordbox keeps 10 memory cues per track.** For longer tracks the app keeps the phrases where the music changes most.
+- **rekordbox may have added a memory cue by itself.** Tick **Include tracks with only one memory cue** if it did. That cue is kept.
+- **Vocal detection makes mistakes.** Synths that sound like a voice can be marked, and very quiet or heavily chopped vocals can be missed.
+- **Audio files without rekordbox** can be added directly. The app then estimates the beatgrid, assuming a steady tempo between 110 and 140 BPM, so the XML route is more accurate.
+
+## Without the window
+
+```sh
+housecues --xml library.xml --playlist "Folder / Name" --out "House Cues.xml"
+```
+
+## Develop
+
+```sh
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+python -m housecues
+pytest && ruff check .
+python3.13 packaging/build_mac.py --arch arm64   # makes dist/*.zip
+```
+
+Pushing a tag such as `v0.1.0` builds both Mac versions and publishes them as a release.
+
+How it works: phrases come from comparing the music before and after every measure, then choosing the set of starts that best fits both those changes and 16-measure phrasing (`phrases.py`). Vocals come from separating the voice with [Spleeter](https://github.com/deezer/spleeter) and finding where it is loud enough to matter (`vocals.py`).
+
+## License
+
+MIT. The bundled Spleeter model is by Deezer, also under the MIT license. House Cues is not affiliated with AlphaTheta or rekordbox.

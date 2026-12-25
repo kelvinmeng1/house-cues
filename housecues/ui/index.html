@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>House Cues</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="open">Open rekordbox XML</button>
+  <button id="addFiles">Add files</button>
+  <button id="addFolder">Add folder</button>
+  <span id="source"></span>
+  <button id="export" class="primary" disabled>Export cues</button>
+</header>
+
+<main>
+  <section id="library" aria-label="Tracks">
+    <div class="filters">
+      <select id="playlist" aria-label="Playlist"></select>
+      <input id="search" type="search" placeholder="Search" aria-label="Search tracks">
+    </div>
+    <label class="all"><input type="checkbox" id="all"> <span id="allLabel">Select all</span></label>
+    <div id="tracks"></div>
+    <div class="run">
+      <label><input type="checkbox" id="strict"> Make every phrase exactly 16 measures</label>
+      <label><input type="checkbox" id="single"> Include tracks with only one memory cue</label>
+      <button id="find" class="primary" disabled>Find cues</button>
+      <div id="working" hidden>
+        <progress id="bar" max="1"></progress>
+        <div><span id="count"></span><button id="stop" class="quiet">Stop</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="detail" aria-label="Cues">
+    <div id="welcome">
+      <h1>Cue your house tracks</h1>
+      <ol>
+        <li>In rekordbox, choose <b>File &gt; Export Collection in xml format</b>.</li>
+        <li>Open that file here and pick a playlist.</li>
+        <li>Select tracks and press <b>Find cues</b>.</li>
+      </ol>
+      <p>Tracks that already have cues are skipped. Your rekordbox library is never changed until you import the result yourself.</p>
+    </div>
+
+    <div id="editor" hidden>
+      <div class="heading">
+        <div><h1 id="title"></h1><p id="artist"></p></div>
+        <p id="facts"></p>
+      </div>
+      <canvas id="zoom" aria-label="Waveform around the playhead"></canvas>
+      <canvas id="overview" aria-label="Whole track. Click to jump."></canvas>
+      <div class="transport">
+        <button id="play">Play</button>
+        <span id="clock"></span>
+        <span class="legend"><i class="phrase"></i>Phrase <i class="start"></i>First beat <i class="vocal_in"></i>Vocals in <i class="vocal_out"></i>Vocals out <i class="voice"></i><span class="extra">Vocal section</span></span>
+      </div>
+      <p id="note" hidden></p>
+      <div class="cues">
+        <div>
+          <h2>Hot cues</h2>
+          <div id="pads"></div>
+          <p class="hint">Press an empty pad to set a cue at the playhead.</p>
+        </div>
+        <div>
+          <h2>Memory cues <button id="addMemory" class="quiet">Add at playhead</button></h2>
+          <div id="memory"></div>
+        </div>
+        <div>
+          <h2>Selected cue</h2>
+          <div id="selected">
+            <p id="selectedName"></p>
+            <div class="nudge">
+              <button data-beats="-4">&minus;1 measure</button><button data-beats="-1">&minus;1 beat</button>
+              <button data-beats="1">+1 beat</button><button data-beats="4">+1 measure</button>
+            </div>
+            <button id="remove">Delete cue</button>
+          </div>
+          <p id="noneSelected" class="hint">Press a cue to move or delete it.</p>
+          <button id="reset" class="quiet">Undo all edits</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" role="alert" hidden></div>
+
+<dialog id="exported">
+  <h1 id="exportedTitle"></h1>
+  <p id="exportedPath"></p>
+  <h2>First time only</h2>
+  <ol>
+    <li>In rekordbox, open <b>Preferences &gt; View &gt; Layout</b> and tick <b>rekordbox xml</b>.</li>
+    <li>In <b>Preferences &gt; Advanced &gt; Database</b>, set <b>Imported Library</b> to the file you just saved.</li>
+  </ol>
+  <h2>Every time</h2>
+  <ol>
+    <li>In the sidebar, press the refresh button beside <b>rekordbox xml</b>.</li>
+    <li>Open <b>rekordbox xml &gt; Playlists &gt; House Cues</b>.</li>
+    <li>Select <b>all the tracks in the list</b>, right-click them and choose <b>Import To Collection</b>. Say yes if asked to overwrite.</li>
+  </ol>
+  <p class="hint">Right-click the tracks, not the playlist. Importing the playlist leaves tracks you already have without the new cues.</p>
+  <form method="dialog"><button class="primary">Done</button></form>
+</dialog>
+
+<audio id="audio" preload="auto"></audio>
+<script src="app.js"></script>
+</body>
+</html>

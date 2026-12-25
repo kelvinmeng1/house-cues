@@ -1,0 +1,17 @@
+# Exact contents of the Mac app. Installed without dependency resolution, so list everything.
+av==19.1.0
+bottle==0.13.5
+flatbuffers==25.12.19
+numpy==2.5.5
+onnxruntime==1.32.0; platform_machine == "arm64"
+onnxruntime==1.23.2; platform_machine == "x86_64"
+packaging==26.0
+proxy_tools==0.1.0
+pyobjc-core==13.1
+pyobjc-framework-Cocoa==13.1
+pyobjc-framework-Quartz==13.1
+pyobjc-framework-Security==13.1
+pyobjc-framework-UniformTypeIdentifiers==13.1
+pyobjc-framework-WebKit==13.1
+pywebview==6.2.1
+typing_extensions==4.15.0

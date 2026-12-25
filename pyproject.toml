@@ -1,0 +1,37 @@
+[project]
+name = "house-cues"
+description = "Automatic phrase and vocal cues for house music in rekordbox"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dynamic = ["version"]
+dependencies = ["av>=14", "numpy>=2", "onnxruntime>=1.20", "pywebview>=6"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[project.scripts]
+housecues = "housecues.__main__:main"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["housecues"]
+
+[tool.setuptools.dynamic]
+version = { attr = "housecues.__version__" }
+
+[tool.setuptools.package-data]
+housecues = ["ui/*", "models/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]

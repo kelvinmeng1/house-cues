@@ -114,73 +114,105 @@ def test_no_vocals_gives_no_sections():
     assert vocals.find_sections(*activity(60, []), bar_seconds=2.0) == []
 
 
-VOCALS = [vocals.Section(s, s + n, n) for s, n in ((40.2, 10), (100, 3), (200, 20), (300, 15))]
+def lasting(*spans):
+    found = vocals.lasting([vocals.Section(start, end) for start, end in spans], bar_seconds=2.0)
+    return found and (found.start, found.end)
 
 
-def planned(count, sections=VOCALS, **options):
+def test_vocals_run_from_where_they_first_begin_to_where_they_end_for_good():
+    assert lasting((20, 40), (80, 95), (200, 230)) == (20, 230)
+
+
+def test_stray_voice_far_from_the_rest_does_not_move_the_start_or_end():
+    assert lasting((3, 5), (40, 60), (100, 130), (170, 172)) == (40, 130)
+
+
+def test_chopped_vocals_close_together_count():
+    assert lasting((10, 13), (18, 21), (26, 29), (60, 90)) == (10, 90)
+
+
+def test_only_short_vocals_are_still_vocals():
+    assert lasting((50, 53), (100, 102)) == (50, 102)
+    assert lasting() is None
+
+
+def test_isolating_the_vocal_joins_chunks_without_seams():
+    song = np.random.default_rng(1).normal(size=(2, vocals.CHUNK * 2 + 1234)).astype(np.float32)
+    seen = []
+    half = vocals.VocalDetector(lambda chunk: chunk / 2)
+    assert np.allclose(half.isolate(song, seen.append), song / 2, atol=1e-5)
+    assert seen == sorted(seen) and seen[-1] == 1.0
+    level, share = half.activity(song)
+    assert len(level) == len(share) == song.shape[1] // vocals.HOP + 1
+    assert np.allclose(share, 0.5, atol=1e-3)
+
+
+VOCALS = vocals.Section(40.2, 315)  # from beat 80 to beat 630
+
+
+def planned(count, sung=VOCALS, **options):
+    """Phrases every 16 measures at 120 BPM, each changing more than the one before."""
     beats = grid.build([grid.Tempo(0.0, 120)], 1200)
     starts = [i * 64 for i in range(count)]
-    made = cues.plan(beats, phrases.Phrases(starts, [float(i) for i in range(count)]), sections, 0, **options)
-    pads = [c for c in made if c.number != cues.MEMORY]
-    memory = [c for c in made if c.number == cues.MEMORY]
-    assert [c.number for c in pads] == list(range(len(pads)))
-    assert [c.time for c in pads] == sorted(c.time for c in pads)
-    covered = {c.time for c in memory} | {c.time for c in pads if c.kind in ("phrase", "start")}
-    return pads, memory, len(covered)
+    made = cues.plan(beats, phrases.Phrases(starts, [float(i) for i in range(count)]), sung, 0, **options)
+    pads = {"ABCDEFGH"[c.number]: (c.name, c.time) for c in made if c.number != cues.MEMORY}
+    memory = [c.name for c in made if c.number == cues.MEMORY]
+    assert len(pads) + len(memory) == len(made)
+    assert pads["A"] == ("First beat", 0.0)
+    return pads, memory
 
 
-def test_short_track_has_phrases_on_memory_cues_and_vocals_on_pads():
-    pads, memory, covered = planned(10)
-    # The whole vocal from start to end, then the two longest of its three breaks and part of the last.
-    assert [(c.name, c.time) for c in pads] == [
-        ("First beat", 0.0),
-        ("Vocals start", 40.0),
-        ("Vocals out", 50.5),
-        ("Vocals out", 103.0),
-        ("Vocals in", 200.0),
-        ("Vocals out", 220.0),
-        ("Vocals in", 300.0),
-        ("Vocals end", 315.0),
-    ]
-    # The beginning is pad A only, so memory cues start at phrase 2.
-    assert [c.name for c in memory] == [f"Phrase {n}" for n in range(2, 11)]
-    assert covered == 10
+def test_vocals_get_b_and_c_and_phrases_get_memory_cues():
+    pads, memory = planned(10)
+    assert pads == {"A": ("First beat", 0.0), "B": ("Vocals start", 40.0), "C": ("Vocals end", 315.0)}
+    assert memory == [f"Phrase {n}" for n in range(2, 11)]
 
 
-@pytest.mark.parametrize(
-    ("count", "phrase_pads", "vocals_on_pads"),
-    [
-        (11, 0, ["start", "out", "out", "in", "out", "in", "end"]),
-        (13, 2, ["start", "out", "in", "out", "end"]),
-        (14, 3, ["start", "out", "in", "end"]),
-        (16, 5, ["start", "end"]),
-        (17, 6, ["start"]),
-        (18, 7, []),
-    ],
-)
-def test_every_phrase_is_covered_before_vocals(count, phrase_pads, vocals_on_pads):
-    pads, memory, covered = planned(count)
-    assert covered == count
+def test_b_and_c_stay_empty_without_vocals():
+    pads, memory = planned(13, None)
+    assert list(pads) == ["A", "D", "E"]
     assert len(memory) == 10
-    assert sum(c.kind == "phrase" for c in pads) == phrase_pads
-    assert [c.name.removeprefix("Vocals ") for c in pads if c.kind.startswith("vocal")] == vocals_on_pads
 
 
-def test_vocals_until_the_end_of_the_track_have_no_end_cue():
-    pads, _, _ = planned(4, [vocals.Section(40, 1200, 900)])
-    assert [c.name for c in pads] == ["First beat", "Vocals start"]
+@pytest.mark.parametrize(("count", "extra"), [(11, ""), (12, "D"), (13, "DE"), (16, "DEFGH")])
+def test_phrases_past_the_memory_cues_go_on_pads_from_d(count, extra):
+    pads, memory = planned(count)
+    assert "".join(pads) == "ABC" + extra
+    names = [name for name, _ in pads.values() if name.startswith("Phrase")]
+    assert sorted(names + memory) == sorted(f"Phrase {n}" for n in range(2, count + 1))
+    times = [pads[pad][1] for pad in extra]
+    assert times == sorted(times)
 
 
 def test_very_long_track_fills_every_slot():
-    assert planned(25)[2] == 18
+    pads, memory = planned(25)
+    assert (len(pads), len(memory)) == (8, 10)
+
+
+@pytest.mark.parametrize("off", [-0.5, 0, 0.3])
+def test_phrase_where_the_vocals_begin_has_no_cue_of_its_own(off):
+    pads, memory = planned(6, vocals.Section(64 + off, 90))  # phrase 3 starts at 64 seconds
+    assert pads["B"] == ("Vocals start", 64.0)
+    assert memory == ["Phrase 2", "Phrase 4", "Phrase 5", "Phrase 6"]
+
+
+def test_phrase_where_the_vocals_end_has_no_cue_of_its_own():
+    pads, memory = planned(6, vocals.Section(40, 96.4))
+    assert pads["C"] == ("Vocals end", 96.0)
+    assert memory == ["Phrase 2", "Phrase 3", "Phrase 5", "Phrase 6"]
+
+
+def test_vocal_on_a_phrase_makes_room_before_any_phrase_moves_to_a_pad():
+    pads, memory = planned(13, vocals.Section(64, 160))
+    assert list(pads) == ["A", "B", "C"]
+    assert len(memory) == 10
+
+
+def test_vocals_until_the_end_of_the_track_have_no_end_cue():
+    pads, _ = planned(4, vocals.Section(40, 1200))
+    assert list(pads) == ["A", "B"]
 
 
 def test_existing_memory_cue_moves_a_phrase_to_a_pad():
-    pads, memory, covered = planned(11, memory_slots=9)
-    assert (len(memory), covered) == (9, 11)
-
-
-def test_phrase_and_vocal_on_the_same_beat_do_not_use_two_pads():
-    pads, _, covered = planned(12, [vocals.Section(352, 370, 18)])  # phrase 12, the strongest
-    assert covered == 12
-    assert len({c.time for c in pads}) == len(pads)
+    pads, memory = planned(11, memory_slots=9)
+    assert (list(pads), len(memory)) == (["A", "B", "C", "D"], 9)

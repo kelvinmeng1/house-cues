@@ -19,7 +19,8 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-from build_mac import HERE, PYTHON, RELEASE, ROOT, UNUSED, download
+from build_mac import HERE, ONNX_UNUSED, PYTHON, RELEASE, ROOT, UNUSED, download
+from get_model import get_model, ignore_other_models
 
 DIGEST = "8eeb270d51cc9cd544cb6c314719f170b251859b61016ec7915494d016ef5932"
 # Microsoft's C++ libraries. onnxruntime needs them, and not every PC has them.
@@ -54,7 +55,7 @@ def install_packages(work: Path, python: Path) -> None:
     packages = python / "Lib/site-packages"
     wanted = ["-r", str(HERE / "requirements-windows.txt"), "--find-links", str(wheels)]
     subprocess.run([*pip, "install", *windows, "--no-compile", "--target", str(packages), *wanted], check=True)
-    for extra in ("bin", "numpy/_core/tests", "numpy/tests", "onnxruntime/tools", "onnxruntime/transformers"):
+    for extra in ("bin", "numpy/_core/tests", "numpy/tests", *ONNX_UNUSED):
         shutil.rmtree(packages / extra, ignore_errors=True)
 
     subprocess.run([*pip, "download", *windows, "-d", str(wheels), RUNTIME], check=True)
@@ -74,7 +75,8 @@ def build(out: Path, version: str, pack: bool) -> Path:
     fetch_python(work, app / "python")
     install_packages(work, app / "python")
     source = app / "python/Lib/site-packages/housecues"
-    shutil.copytree(ROOT / "housecues", source, ignore=shutil.ignore_patterns("__pycache__"))
+    get_model("onnx")
+    shutil.copytree(ROOT / "housecues", source, ignore=ignore_other_models("onnx"))
     # Compiled files that do not depend on file times, which an installer can change.
     unchecked = py_compile.PycInvalidationMode.UNCHECKED_HASH
     compileall.compile_dir(app, quiet=2, workers=0, stripdir=str(app), invalidation_mode=unchecked)

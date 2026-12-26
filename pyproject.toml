@@ -5,7 +5,13 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 dynamic = ["version"]
-dependencies = ["av>=14", "numpy>=2", "onnxruntime>=1.20", "pywebview>=6"]
+dependencies = [
+  "av>=14",
+  "demucs-mlx>=1.6,<2; sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "numpy>=2",
+  "onnxruntime>=1.20; sys_platform != 'darwin' or platform_machine != 'arm64'",
+  "pywebview>=6",
+]
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]

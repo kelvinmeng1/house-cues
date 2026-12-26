@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 
 from .grid import Grid
@@ -12,6 +11,7 @@ from .vocals import Section
 MEMORY = -1  # rekordbox's Num for a memory cue; hot cues are 0 (A) to 7 (H)
 MAX_MEMORY_CUES = 10  # rekordbox keeps no more than this per track
 PADS = 8
+FIRST_PHRASE_PAD = 3  # D, because A is the beginning and B and C are for vocals
 
 COLORS = {
     "start": (40, 226, 20),
@@ -33,54 +33,48 @@ class Cue:
         return asdict(self)
 
 
-def _vocal_cues(grid: Grid, vocals: Sequence[Section], first_beat: int, pads: int) -> list[tuple[int, str, str]]:
-    """Cues for `pads` pads, most important first, as (beat, name, kind).
+def _vocal_cues(grid: Grid, phrases: Phrases, vocals: Section, first_beat: int) -> list[tuple[int, Cue]]:
+    """Pad B where the vocals begin and pad C where they end, each with its beat."""
 
-    Where the vocals first start and where they leave for good come before anything else. Then
-    come the breaks between sections, longest first, each marked where the voice stops and returns.
-    """
-    if not vocals:
-        return []
-    ordered = sorted(vocals, key=lambda s: s.start)
-    begins = [max(first_beat, grid.at_or_before(s.start, tolerance=0.1)) for s in ordered]
-    ends = [grid.at_or_after(s.end, tolerance=0.1) for s in ordered]
-    cues = [(begins[0], "Vocals start", "vocal_in")]
-    if ordered[-1].end <= grid.times[-1]:  # otherwise they last until the track does
-        cues.append((ends[-1], "Vocals end", "vocal_out"))
-    breaks = sorted(zip(ends[:-1], begins[1:], strict=True), key=lambda b: b[0] - b[1])
-    for stop, back in breaks:
-        cues += [(stop, "Vocals out", "vocal_out"), (back, "Vocals in", "vocal_in")]
-    return cues[:pads]
+    def on_phrase(beat: int) -> int:
+        """A voice that comes in a beat early, or rings out a beat late, still goes with the phrase."""
+        return next((b for b in phrases.beats if abs(b - beat) <= 1), beat)
+
+    begin = max(first_beat, on_phrase(grid.at_or_before(vocals.start, tolerance=0.1)))
+    cues = [(begin, Cue(float(grid.times[begin]), 1, "Vocals start", "vocal_in"))]
+    if vocals.end <= grid.times[-1]:  # otherwise they last until the track does
+        end = on_phrase(grid.at_or_after(vocals.end, tolerance=0.1))
+        cues.append((end, Cue(float(grid.times[end]), 2, "Vocals end", "vocal_out")))
+    return cues
 
 
 def plan(
     grid: Grid,
     phrases: Phrases,
-    vocals: Sequence[Section],
+    vocals: Section | None,
     first_beat: int,
     memory_slots: int = MAX_MEMORY_CUES,
 ) -> list[Cue]:
-    """Cover every phrase first, then give vocals the pads that are left.
+    """Pad A marks the beginning, which is also phrase 1. B and C are for vocals only.
 
-    Pad A marks the beginning, which is also phrase 1. The other phrases go on memory cues, and
-    when those run out, the phrases where the music changes most move to pads.
+    The other phrases go on memory cues, except where a vocal cue already marks the beat. When
+    memory cues run out, the phrases where the music changes most move to pads D to H.
     """
+    vocal = _vocal_cues(grid, phrases, vocals, first_beat) if vocals else []
+    taken = {first_beat} | {beat for beat, _ in vocal}
     numbered = enumerate(zip(phrases.beats, phrases.strength, strict=True), start=1)
-    starts = [s for s in numbered if s[1][0] != first_beat]
-    pads = PADS - 1
-    if len(starts) > memory_slots + pads:
-        # More phrases than rekordbox has room for, about 9 minutes of music. Keep the clearest.
-        starts = sorted(sorted(starts, key=lambda s: s[1][1], reverse=True)[: memory_slots + pads])
-    overflow = max(0, len(starts) - memory_slots)
+    starts = [s for s in numbered if s[1][0] not in taken]
+    ranked = sorted(starts, key=lambda s: s[1][1], reverse=True)
+    room = memory_slots + PADS - FIRST_PHRASE_PAD
+    if len(starts) > room:  # more than about 8 minutes of music: keep the clearest phrases
+        ranked = ranked[:room]
+        starts = sorted(ranked)
+    on_pads = sorted(ranked[: max(0, len(starts) - memory_slots)])
 
-    vocal = _vocal_cues(grid, vocals, first_beat, pads - overflow)
-    taken = {beat for beat, _, _ in vocal}
-    # A phrase that shares its beat with a vocal cue stays a memory cue, so no two pads match.
-    ranked = sorted(starts, key=lambda s: (s[1][0] in taken, -s[1][1]))
-    on_pads = {number for number, _ in ranked[:overflow]}
-
-    hot = vocal + [(beat, f"Phrase {n}", "phrase") for n, (beat, _) in starts if n in on_pads]
-    cues = [Cue(float(grid.times[first_beat]), 0, "First beat", "start")]
-    cues += [Cue(float(grid.times[beat]), pad, name, kind) for pad, (beat, name, kind) in enumerate(sorted(hot), 1)]
-    cues += [Cue(float(grid.times[b]), MEMORY, f"Phrase {n}", "phrase") for n, (b, _) in starts if n not in on_pads]
+    cues = [Cue(float(grid.times[first_beat]), 0, "First beat", "start"), *(cue for _, cue in vocal)]
+    cues += [
+        Cue(float(grid.times[b]), pad, f"Phrase {n}", "phrase")
+        for pad, (n, (b, _)) in enumerate(on_pads, FIRST_PHRASE_PAD)
+    ]
+    cues += [Cue(float(grid.times[s[1][0]]), MEMORY, f"Phrase {s[0]}", "phrase") for s in starts if s not in on_pads]
     return cues

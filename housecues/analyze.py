@@ -72,12 +72,14 @@ def analyze(
     progress(0.25)
 
     sections: list[vocals.Section] = []
+    sung = None
     if detector is not None:
         level, share = detector.activity(stereo, lambda done: progress(0.25 + 0.75 * done))
         bar_seconds = 4 * float(np.median(np.diff(beats.times)))
         sections = vocals.find_sections(level, share, bar_seconds)
+        sung = vocals.lasting(sections, bar_seconds)
     return Result(
-        cues=cues.plan(beats, found, sections, first, memory_slots),
+        cues=cues.plan(beats, found, sung, first, memory_slots),
         duration=duration,
         tempos=tempos,
         grid=beats,

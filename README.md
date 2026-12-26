@@ -3,8 +3,9 @@
 Automatically set cues for dance music!
 
 - **Hot cue A** on the first beat, which is also phrase 1.
-- **Memory cues** on every other 16-measure phrase, named Phrase 2, Phrase 3 and so on. When a track has more phrases than rekordbox has memory cues, the rest go on hot cues.
-- **The hot cues left over** go to vocals: first where they start and where they leave the track for good, then the breaks in between, longest first.
+- **Memory cues** on every other 16-measure phrase, named Phrase 2, Phrase 3 and so on. A phrase that starts together with a vocal cue has no cue of its own.
+- **Hot cue B** where the vocals begin, and **hot cue C** where they end for good. Both stay empty when a track has no vocals.
+- **Hot cues D to H** only for tracks with more phrases than rekordbox has memory cues.
 
 Tracks that already have cues are skipped, unless you choose to reset them. The app never touches your rekordbox library: it saves an XML file that you import yourself. All analysis happens on your computer.
 
@@ -36,7 +37,7 @@ The window uses Microsoft Edge WebView2. Windows 11 has it, and the installer of
 
 1. In rekordbox, choose **File > Export Collection in xml format**. Export again whenever you have added or edited tracks, because importing the cues also brings back the track details from this file.
 2. In House Cues, press **Open rekordbox XML** and pick a playlist. Tracks without cues are at the top.
-3. Select tracks and press **Find cues**. A track takes a few seconds to about half a minute.
+3. Select tracks and press **Find cues**. On an Apple silicon Mac, a track takes about 10 to 30 seconds. Other computers can need a minute or more.
 4. Check the result. Press a pad to jump to its cue, and an empty pad to set one. The arrow keys move the selected cue by a beat, or by a measure with Shift. Space plays.
 5. Press **Export**.
 
@@ -61,11 +62,11 @@ Right-click the *tracks*, not the playlist. Since version 5.6.1, importing a pla
 
 - **Cues are only as good as the beatgrid.** They land on rekordbox's own beats, so fix the grid first if it is off.
 - **Phrases are not always 16 measures.** If a track clearly has a shorter or longer section, the app follows the music and carries on in 16s from there. Tick **Make every phrase exactly 16 measures** to turn that off.
-- **rekordbox keeps 10 memory cues per track.** With phrase 1 on pad A, that covers 11 phrases. Past that, the phrases with the biggest changes go on pads B to H. That makes room for 18 phrases, about 9 minutes at 124 BPM. Beyond 18, the least noticeable ones are left out.
+- **rekordbox keeps 10 memory cues per track.** With phrase 1 on pad A, that covers 11 phrases. Past that, the phrases with the biggest changes go on pads D to H. That makes room for 16 phrases, about 8 minutes at 124 BPM. Beyond that, the least noticeable ones are left out.
 - **rekordbox may have added a memory cue by itself.** Tick **Include tracks with only one memory cue** if it did. That cue is kept.
-- **Vocals are optional.** Tick **Leave out vocal cues** for phrases only. It is also much faster.
+- **Vocals are optional.** Tick **Leave out vocal cues** for phrases only. It takes only a few seconds per track.
 - **You can start over on tracks that have cues.** Tick **Reset cues on tracks that have them** and select the tracks. Importing the export then replaces all their hot cues, memory cues and saved loops, so House Cues also saves the old ones in a second file, which you can import to get them back. Replacing on import was [measured on rekordbox 7.3.0 for Windows](https://github.com/fantuz/recordbox/issues/211). Try one track first.
-- **Vocal detection makes mistakes.** Synths that sound like a voice can be marked, and very quiet or heavily chopped vocals can be missed.
+- **Vocal detection makes mistakes.** Synths that sound like a voice can be marked, and very quiet or heavily chopped vocals can be missed. A few seconds of voice far away from the other vocals, such as a tag in the outro, are left out on purpose.
 - **Audio files without rekordbox** can be added directly. The app then estimates the beatgrid, assuming a steady tempo between 110 and 140 BPM, so the XML route is more accurate.
 
 ## Without the window
@@ -81,6 +82,7 @@ Add `--no-vocals`, `--reset` or `--strict` for the same options as in the window
 ```sh
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
+python packaging/get_model.py                     # the vocal model, about 170 MB
 python -m housecues
 pytest && ruff check .
 python3.13 packaging/build_mac.py --arch arm64   # makes dist/*.zip; on Linux, pip install ziglang first
@@ -89,8 +91,8 @@ python3.13 packaging/build_windows.py             # makes dist/House-Cues-Setup-
 
 Pushing a tag such as `v0.1.0` builds the Mac and Windows versions and publishes them as a release.
 
-How it works: phrases come from comparing the music before and after every measure, then choosing the set of starts that best fits both those changes and 16-measure phrasing (`phrases.py`). Vocals come from separating the voice with [Spleeter](https://github.com/deezer/spleeter) and finding where it is loud enough to matter (`vocals.py`).
+How it works: phrases come from comparing the music before and after every measure, then choosing the set of starts that best fits both those changes and 16-measure phrasing (`phrases.py`). Vocals come from separating the voice with [Demucs](https://github.com/facebookresearch/demucs) and finding where it is loud enough to matter (`vocals.py`). Demucs runs on the graphics chip of Apple silicon Macs through [demucs-mlx](https://github.com/ssmall256/demucs-mlx), and on the processor elsewhere through [an ONNX version](https://huggingface.co/StemSplitio/htdemucs-onnx).
 
 ## License
 
-MIT. The bundled Spleeter model is by Deezer, also under the MIT license. House Cues is not affiliated with AlphaTheta or rekordbox.
+MIT. The bundled Demucs model is by Meta, also under the MIT license. House Cues is not affiliated with AlphaTheta or rekordbox.

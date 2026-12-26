@@ -5,3 +5,5 @@ build/
 dist/
 .pytest_cache/
 .ruff_cache/
+housecues/models/*
+!housecues/models/LICENSE-demucs.txt

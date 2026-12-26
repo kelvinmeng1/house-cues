@@ -47,14 +47,19 @@ jobs:
     needs: app
     runs-on: macos-15-intel
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
       - uses: actions/download-artifact@v4
         with:
           name: House-Cues-x86_64
-      - name: Check the signature and that the app starts
+      - name: Check the signature and that the app finds cues
         run: |
           ditto -x -k House-Cues-*.zip app
           codesign --verify --deep --strict "app/House Cues.app"
           "app/House Cues.app/Contents/MacOS/House Cues" --version
+          python packaging/check_cues.py "app/House Cues.app/Contents/MacOS/House Cues"
 
   windows:
     runs-on: windows-latest

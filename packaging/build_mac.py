@@ -20,6 +20,8 @@ import tarfile
 import urllib.request
 from pathlib import Path
 
+from get_model import get_model, ignore_other_models
+
 ROOT = Path(__file__).resolve().parent.parent
 HERE = ROOT / "packaging"
 PYTHON, RELEASE = "3.13.18", "20261215"
@@ -28,6 +30,7 @@ ARCHES = {
     "x86_64": ("x86_64", "f42a1c210e73a27dcbecb5bafc0ef6733b5d9f2606c73fc714ecef3e3428cfc0"),
 }
 MIN_MACOS = "14.0"
+ONNX_UNUSED = ("onnxruntime/tools", "onnxruntime/transformers")
 UNUSED = ("test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3", "site-packages", "turtle.py")
 
 # macOS shows these when it asks whether the app may read a protected place.
@@ -104,7 +107,7 @@ def install_packages(arch: str, work: Path, target: Path) -> None:
     for platform in platforms:
         command += ["--platform", platform]
     subprocess.run([*command, *wanted], check=True)
-    for extra in ("bin", "numpy/_core/tests", "numpy/tests", "onnxruntime/tools", "onnxruntime/transformers"):
+    for extra in ("bin", "share", "mlx/include", "numpy/_core/tests", "numpy/tests", *ONNX_UNUSED):
         shutil.rmtree(target / extra, ignore_errors=True)
 
 
@@ -128,7 +131,9 @@ def build(arch: str, out: Path, version: str) -> Path:
     shutil.copy2(python / "lib/libpython3.13.dylib", app / "Contents/Frameworks")
 
     install_packages(arch, work, resources / "app")
-    shutil.copytree(ROOT / "housecues", resources / "app/housecues", ignore=shutil.ignore_patterns("__pycache__"))
+    kind = "mlx" if arch == "arm64" else "onnx"
+    get_model(kind)
+    shutil.copytree(ROOT / "housecues", resources / "app/housecues", ignore=ignore_other_models(kind))
     compileall.compile_dir(resources, quiet=2, workers=0, stripdir=str(resources))
 
     compile_launcher(arch, macos / "House Cues")

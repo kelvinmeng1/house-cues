@@ -148,8 +148,8 @@ def test_blocked_drive_is_explained(opened, monkeypatch, code):
 
     monkeypatch.setattr(audio.av, "open", deny)
     monkeypatch.setattr(audio.Path, "is_file", lambda self: True)
-    with pytest.raises(audio.AccessError, match="^No access to the drive MIXING$"):
-        audio.load("/Volumes/MIXING/song.mp3")
+    with pytest.raises(audio.AccessError, match="^No access to the drive MUSIC$"):
+        audio.load("/Volumes/MUSIC/song.mp3")
 
 
 def test_rejects_other_xml(opened, tmp_path):

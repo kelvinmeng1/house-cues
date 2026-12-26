@@ -16,7 +16,7 @@ Tracks that already have cues are skipped. The app never touches your rekordbox 
 
 ### Mac
 
-- Requires macOS 14 or later.
+Requires macOS 14 or later.
 
 1. Download the zip for your Mac (Apple silicon or Intel) from the Releases page and open it.
 2. Move **House Cues** to your Applications folder and open it.
@@ -24,7 +24,7 @@ Tracks that already have cues are skipped. The app never touches your rekordbox 
 
 ### Windows
 
-- Requires 64-bit Windows 10 or 11.
+Requires 64-bit Windows 10 or 11.
 
 1. Download **House-Cues-Setup** from the Releases page and open it. It installs for your account only, so it needs no administrator password.
 2. The app is not signed with a paid certificate, so Windows may say it protected your PC. Press **More info**, then **Run anyway**.

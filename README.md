@@ -1,6 +1,6 @@
 # House Cues
 
-Sets cues on your house tracks for rekordbox, so you don't have to do it by hand.
+Automatically set cues for dance music!
 
 - **Hot cue A** on the first beat, which is also phrase 1.
 - **Memory cues** on every other 16-measure phrase, named Phrase 2, Phrase 3 and so on. When a track has more phrases than rekordbox has memory cues, the rest go on hot cues.
@@ -8,21 +8,23 @@ Sets cues on your house tracks for rekordbox, so you don't have to do it by hand
 
 Tracks that already have cues are skipped. The app never touches your rekordbox library: it saves an XML file that you import yourself. All analysis happens on your computer.
 
+**Note**: House Cues works only on music that is 4/4, and works best on music that sets each phrase sixteen measures long.
+
 ![The House Cues window](docs/window.png)
 
 ## Install
 
 ### Mac
 
-You need macOS 14 or later.
+- Requires macOS 14 or later.
 
 1. Download the zip for your Mac (Apple silicon or Intel) from the Releases page and open it.
 2. Move **House Cues** to your Applications folder and open it.
-3. The app is not signed with a paid Apple certificate, so macOS blocks it the first time. Open **System Settings > Privacy & Security**, scroll down and press **Open Anyway**.
+3. Open **System Settings > Privacy & Security**, scroll down and press **Open Anyway**.
 
 ### Windows
 
-You need 64-bit Windows 10 or 11.
+- Requires 64-bit Windows 10 or 11.
 
 1. Download **House-Cues-Setup** from the Releases page and open it. It installs for your account only, so it needs no administrator password.
 2. The app is not signed with a paid certificate, so Windows may say it protected your PC. Press **More info**, then **Run anyway**.

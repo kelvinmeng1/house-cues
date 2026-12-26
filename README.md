@@ -12,21 +12,33 @@ Tracks that already have cues are skipped. The app never touches your rekordbox 
 
 ## Install
 
-You need a Mac with macOS 14 or later.
+### Mac
+
+You need macOS 14 or later.
 
 1. Download the zip for your Mac (Apple silicon or Intel) from the Releases page and open it.
 2. Move **House Cues** to your Applications folder and open it.
 3. The app is not signed with a paid Apple certificate, so macOS blocks it the first time. Open **System Settings > Privacy & Security**, scroll down and press **Open Anyway**.
 
+### Windows
+
+You need 64-bit Windows 10 or 11.
+
+1. Download **House-Cues-Setup** from the Releases page and open it. It installs for your account only, so it needs no administrator password.
+2. The app is not signed with a paid certificate, so Windows may say it protected your PC. Press **More info**, then **Run anyway**.
+3. Open **House Cues** from the Start menu.
+
+The window uses Microsoft Edge WebView2. Windows 11 has it, and the installer offers the download if it is missing.
+
 ## Use
 
 1. In rekordbox, choose **File > Export Collection in xml format**. Export again whenever you have added or edited tracks, because importing the cues also brings back the track details from this file.
-2. In House Cues, press **Open rekordbox XML** and pick a playlist.
+2. In House Cues, press **Open rekordbox XML** and pick a playlist. Tracks without cues are at the top.
 3. Select tracks and press **Find cues**. A track takes a few seconds to about half a minute.
 4. Check the result. Press a pad to jump to its cue, and an empty pad to set one. The arrow keys move the selected cue by a beat, or by a measure with Shift. Space plays.
 5. Press **Export**.
 
-The first time you use music from an external drive, macOS asks whether House Cues may read it. Press **Allow**. Without a paid Apple certificate, macOS may ask again after an update. If you pressed Don't Allow, change it in **System Settings > Privacy & Security > Files and Folders**.
+On a Mac, the first time you use music from an external drive, macOS asks whether House Cues may read it. Press **Allow**. Without a paid Apple certificate, macOS may ask again after an update. If you pressed Don't Allow, change it in **System Settings > Privacy & Security > Files and Folders**.
 
 ### Import the cues into rekordbox
 
@@ -66,9 +78,10 @@ pip install -e ".[dev]"
 python -m housecues
 pytest && ruff check .
 python3.13 packaging/build_mac.py --arch arm64   # makes dist/*.zip; on Linux, pip install ziglang first
+python3.13 packaging/build_windows.py             # makes dist/House-Cues-Setup-*.exe; needs NSIS (makensis), on any system
 ```
 
-Pushing a tag such as `v0.1.0` builds both Mac versions and publishes them as a release.
+Pushing a tag such as `v0.1.0` builds the Mac and Windows versions and publishes them as a release.
 
 How it works: phrases come from comparing the music before and after every measure, then choosing the set of starts that best fits both those changes and 16-measure phrasing (`phrases.py`). Vocals come from separating the voice with [Spleeter](https://github.com/deezer/spleeter) and finding where it is loud enough to matter (`vocals.py`).
 

@@ -11,7 +11,10 @@ permissions:
 
 jobs:
   test:
-    runs-on: macos-latest
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,16 +45,42 @@ jobs:
           name: House-Cues-${{ matrix.arch }}
           path: dist/*.zip
 
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Get NSIS
+        run: |
+          choco install nsis -y --no-progress
+          "C:\Program Files (x86)\NSIS" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - run: python packaging/build_windows.py
+      - name: Install it, find cues and open the window
+        run: python packaging/check_windows.py (Get-Item dist/House-Cues-Setup-*.exe).FullName
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshot
+          path: screenshot.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: House-Cues-windows
+          path: dist/*.exe
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: app
+    needs: [app, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: House-Cues-*
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" ./*.zip --repo "$GITHUB_REPOSITORY" --title "House Cues $GITHUB_REF_NAME" --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" ./*.zip ./*.exe --repo "$GITHUB_REPOSITORY" --title "House Cues $GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

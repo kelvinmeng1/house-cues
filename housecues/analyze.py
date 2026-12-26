@@ -10,6 +10,7 @@ import numpy as np
 from . import audio, cues, grid, phrases, vocals
 
 N_FFT, HOP = 2048, 512
+MIN_SECONDS = 30  # shorter files are sampler sounds, not songs
 WAVE_RATE = 50  # waveform points per second sent to the window
 
 
@@ -46,7 +47,7 @@ def analyze(
 ) -> Result:
     stereo = audio.load(path)
     duration = stereo.shape[1] / audio.SAMPLE_RATE
-    if duration < 30:
+    if duration < MIN_SECONDS:
         raise audio.AudioError("Too short to have phrases")
     progress(0.1)
     mono = stereo.mean(axis=0)

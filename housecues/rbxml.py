@@ -54,6 +54,11 @@ class Track:
         """rekordbox can add a single memory cue by itself, so this may not be a hand-set cue."""
         return self.memory_cues == 1 and self.hot_cues == 0
 
+    @property
+    def has_length(self) -> bool:
+        """Whether the length is known. rekordbox lists sounds under a second as 0 seconds long."""
+        return self.duration > 0 or (self.element is not None and "TotalTime" in self.element.attrib)
+
 
 @dataclass
 class Library:

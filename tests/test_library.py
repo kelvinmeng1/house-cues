@@ -1,9 +1,11 @@
 import errno
+import io
 import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
+import numpy as np
 import pytest
 
 from housecues import audio, rbxml, session
@@ -42,6 +44,34 @@ def opened(tmp_path):
     current = session.Session(cache=tmp_path / "cache")
     current.open_xml(str(source))
     return current
+
+
+def test_library_marks_sounds_too_short_to_cue(opened):
+    opened.tracks["13"].element.set("TotalTime", "0")
+    # Track 12 has no length in the file, so it must not be mistaken for a short sound.
+    assert {t["id"]: t["short"] for t in opened.library()["tracks"]} == {"11": False, "12": False, "13": True}
+
+
+def test_aiff_plays_as_wav_on_windows(opened, tmp_path, monkeypatch):
+    import threading
+    import wave
+
+    song = tmp_path / "c.aiff"
+    song.write_bytes(b"")
+    monkeypatch.setattr(audio, "load", lambda path: np.array([[0.5, -2.0], [0.0, 1.0]], np.float32))
+    monkeypatch.setattr("housecues.server.PLAY_AS_WAV", (".aiff",))
+    opened.tracks["13"].path = str(song)
+    server = Server(opened, lambda kind: [])
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with urllib.request.urlopen(server.url + "audio/13") as response:
+            assert response.headers["Content-Type"] == "audio/wav"
+            with wave.open(io.BytesIO(response.read())) as sound:
+                assert (sound.getnchannels(), sound.getframerate(), sound.getnframes()) == (2, 44100, 2)
+                assert np.frombuffer(sound.readframes(2), "<i2").tolist() == [16383, 0, -32768, 32767]
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def result(cues, folder):

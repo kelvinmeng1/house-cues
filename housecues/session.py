@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import rbxml
-from .analyze import analyze
+from .analyze import MIN_SECONDS, analyze
 from .audio import AUDIO_EXTENSIONS, AccessError, AudioError
 from .cues import MAX_MEMORY_CUES, MEMORY, Cue
 from .grid import Tempo
@@ -195,7 +195,7 @@ class Session:
                 continue
             except (AudioError, ValueError) as exc:
                 error, data = str(exc), None
-                if isinstance(exc, AccessError):
+                if isinstance(exc, AccessError) and sys.platform == "darwin":  # its help is about macOS
                     self.blocked = error
             except Exception as exc:  # one bad track must not stop the rest
                 error, data = f"Analysis failed ({type(exc).__name__}: {exc})", None
@@ -258,6 +258,7 @@ class Session:
                         "hot": t.hot_cues,
                         "memory": t.memory_cues,
                         "single": t.only_one_memory_cue,
+                        "short": t.has_length and t.duration < MIN_SECONDS,
                     }
                     for i, t in self.tracks.items()
                 ],

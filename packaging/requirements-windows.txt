@@ -1,0 +1,14 @@
+# Exact contents of the Windows app. Installed without dependency resolution, so list everything.
+av==19.1.0
+bottle==0.13.5
+cffi==2.1.1
+clr_loader==0.3.1
+flatbuffers==25.12.19
+numpy==2.5.5
+onnxruntime==1.32.0
+packaging==26.0
+proxy_tools==0.1.0
+pycparser==3.12
+pythonnet==3.2.1
+pywebview==6.2.1
+typing_extensions==4.15.0

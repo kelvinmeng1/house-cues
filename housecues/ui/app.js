@@ -47,10 +47,13 @@ function visible() {
   const list = $("playlist").value;
   const inside = list === "" ? null : new Set(library.playlists[+list].ids);
   const words = $("search").value.toLowerCase().split(/\s+/).filter(Boolean);
-  return library.tracks.filter((t) => {
+  const shown = library.tracks.filter((t) => {
     const text = (t.title + " " + t.artist).toLowerCase();
     return (!inside || inside.has(t.id)) && words.every((w) => text.includes(w));
   });
+  // Songs that still need cues come first, then sampler sounds, which are too short to cue, then tracks with cues.
+  const group = (t) => (isSkipped(t) ? 2 : t.short ? 1 : 0);
+  return shown.sort((a, b) => group(a) - group(b));  // keeps the library's order within each group
 }
 
 async function loadLibrary() {
@@ -415,6 +418,7 @@ $("all").onchange = () => {
 $("strict").onchange = $("single").onchange = attempt(async () => {
   await api("settings", { strict: $("strict").checked, single: $("single").checked });
   await refresh();
+  drawList();  // the single memory cue setting changes which tracks come first
 });
 $("find").onclick = attempt(async () => {
   if (open && chosen.has(open)) closeTrack();

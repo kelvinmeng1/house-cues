@@ -16,6 +16,14 @@ from .session import Session
 def run_window(session: Session) -> None:
     import webview
 
+    icon = None
+    if sys.platform == "win32":
+        import ctypes
+
+        # Otherwise the taskbar shows the icon of Python, which runs the app.
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("io.github.housecues")
+        icon = str(Path(__file__).parent / "ui" / "icon.ico")
+
     window: webview.Window | None = None
 
     def pick(kind: str) -> list[str]:
@@ -36,7 +44,7 @@ def run_window(session: Session) -> None:
     window = webview.create_window(
         "House Cues", server.url, width=1240, height=780, min_size=(960, 620), background_color="#1b1c1e"
     )
-    webview.start()
+    webview.start(icon=icon)
     session.cancel()
 
 

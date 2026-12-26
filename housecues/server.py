@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import mimetypes
 import os
@@ -9,19 +10,40 @@ import re
 import secrets
 import subprocess
 import sys
+import wave
 from collections.abc import Callable
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+import numpy as np
+
+from . import audio
 from .rbxml import XmlError
 from .session import Session
 
 UI = Path(__file__).parent / "ui"
+UI_TYPES = {"app.js": "text/javascript", "style.css": "text/css"}  # Windows can have these wrong in its registry
 CONTENT_TYPES = {".aif": "audio/aiff", ".aiff": "audio/aiff", ".m4a": "audio/mp4", ".flac": "audio/flac"}
+
+# The Windows web view cannot play AIFF, so it gets the same sound as WAV.
+PLAY_AS_WAV = (".aif", ".aiff") if sys.platform == "win32" else ()
 
 # Opens a system file dialog: "xml", "files", "folder" or "save". Returns the chosen paths.
 Picker = Callable[[str], list[str]]
+
+
+@lru_cache(maxsize=1)
+def _as_wav(path: str) -> bytes:
+    sound = np.clip(audio.load(path).T * 32767, -32768, 32767).astype("<i2")
+    out = io.BytesIO()
+    with wave.open(out, "wb") as file:
+        file.setnchannels(2)
+        file.setsampwidth(2)
+        file.setframerate(audio.SAMPLE_RATE)
+        file.writeframes(sound.tobytes())
+    return out.getvalue()
 
 
 class Server(ThreadingHTTPServer):
@@ -78,8 +100,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if route == "":
                 self._send((UI / "index.html").read_bytes(), "text/html; charset=utf-8")
-            elif route in ("app.js", "style.css"):
-                self._send((UI / route).read_bytes(), mimetypes.guess_type(route)[0] or "text/plain")
+            elif route in UI_TYPES:
+                self._send((UI / route).read_bytes(), UI_TYPES[route])
             elif route == "api/library":
                 self._json(session.library())
             elif route == "api/status":
@@ -90,14 +112,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._audio(session.tracks[route.removeprefix("audio/")].path)
             else:
                 self._json({"error": "Not found"}, 404)
-        except (KeyError, FileNotFoundError):
+        except (KeyError, FileNotFoundError, audio.AudioError):
             self._json({"error": "Not found"}, 404)
         except (BrokenPipeError, ConnectionResetError):
             pass  # the player stopped listening, as it does on every seek
 
     def _audio(self, path: str) -> None:
-        with open(path, "rb") as file:
-            size = os.fstat(file.fileno()).st_size
+        suffix = Path(path).suffix.lower()
+        convert = suffix in PLAY_AS_WAV
+        with io.BytesIO(_as_wav(path)) if convert else open(path, "rb") as file:
+            size = file.seek(0, os.SEEK_END)
             start, end = 0, size - 1
             wanted = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
             if wanted and any(wanted.groups()):
@@ -112,9 +136,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            suffix = Path(path).suffix.lower()
             self.send_response(206 if wanted else 200)
-            self.send_header("Content-Type", CONTENT_TYPES.get(suffix) or mimetypes.guess_type(path)[0] or "audio/mpeg")
+            found = CONTENT_TYPES.get(suffix) or mimetypes.guess_type(path)[0] or "audio/mpeg"
+            self.send_header("Content-Type", "audio/wav" if convert else found)
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Length", str(end - start + 1))
             if wanted:

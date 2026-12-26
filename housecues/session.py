@@ -8,6 +8,7 @@ import os
 import sys
 import threading
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 
 from . import rbxml
@@ -47,7 +48,9 @@ class Session:
         self.progress = 0.0
         self.done = self.total = 0
         self.strict = False
+        self.mark_vocals = True
         self.include_single_memory = False
+        self.reset = False  # find new cues for tracks that have some, to replace them
         self._cancel = False
         self._worker: threading.Thread | None = None
         self._detector: VocalDetector | None = None
@@ -82,29 +85,33 @@ class Session:
         return added
 
     def skipped(self, track: rbxml.Track) -> bool:
-        """Tracks that already have cues are left alone."""
+        """Tracks that already have cues are left alone, unless their cues are to be reset."""
+        if self.reset:
+            return False
         if track.only_one_memory_cue and self.include_single_memory:
             return False
         return track.has_cues
 
     @staticmethod
-    def _memory_slots(track: rbxml.Track) -> int:
-        """Memory cues there is room for, after any the track already has."""
-        return max(0, MAX_MEMORY_CUES - track.memory_cues)
+    def _memory_slots(track: rbxml.Track, reset: bool) -> int:
+        """Memory cues there is room for, after any the track keeps."""
+        return MAX_MEMORY_CUES if reset else max(0, MAX_MEMORY_CUES - track.memory_cues)
 
     # Analysis
 
-    def _cache_file(self, track: rbxml.Track, strict: bool) -> Path:
+    def _cache_file(self, track: rbxml.Track, strict: bool, mark_vocals: bool, reset: bool) -> Path:
         info = os.stat(track.path)
         source = [tuple(asdict(t).values()) for t in track.tempos] if track.element is not None else "estimated"
-        key = json.dumps(
-            [CACHE_VERSION, track.path, info.st_mtime_ns, info.st_size, source, strict] + [self._memory_slots(track)]
-        )
+        slots = self._memory_slots(track, reset)
+        parts = [CACHE_VERSION, track.path, info.st_mtime_ns, info.st_size, source, strict, slots]
+        if not mark_vocals:
+            parts.append("no vocals")  # added only when set, so earlier results and edits stay valid
+        key = json.dumps(parts)
         return self.cache / (hashlib.sha1(key.encode()).hexdigest() + ".json")
 
-    def _analyze(self, track: rbxml.Track, strict: bool) -> dict:
+    def _analyze(self, track: rbxml.Track, strict: bool, mark_vocals: bool, reset: bool) -> dict:
         try:
-            cached = self._cache_file(track, strict)
+            cached = self._cache_file(track, strict, mark_vocals, reset)
         except OSError as exc:
             raise AudioError("File not found") from exc
         if cached.exists():
@@ -115,7 +122,7 @@ class Session:
             else:
                 data["file"] = str(cached)
                 return data
-        if self._detector is None:
+        if mark_vocals and self._detector is None:
             self._detector = VocalDetector()
 
         def report(value: float) -> None:
@@ -128,9 +135,9 @@ class Session:
         result = analyze(
             track.path,
             tempos,
-            self._detector,
+            self._detector if mark_vocals else None,
             strict=strict,
-            memory_slots=self._memory_slots(track),
+            memory_slots=self._memory_slots(track, reset),
             progress=report,
         )
         found = [c.to_dict() for c in result.cues]
@@ -186,11 +193,15 @@ class Session:
                     self._worker = None  # under the lock, so start() never adds to a finished run
                     return
                 track_id = self.queue.pop(0)
-                track, strict = self.tracks[track_id], self.strict
+                track = self.tracks[track_id]
+                if self.skipped(track):  # the reset setting was turned off while this track waited
+                    self.done += 1
+                    continue
+                strict, mark_vocals, reset = self.strict, self.mark_vocals, self.reset and track.has_cues
                 self.current, self.progress = track_id, 0.0
                 self.errors.pop(track_id, None)
             try:
-                data = self._analyze(track, strict)
+                data = self._analyze(track, strict, mark_vocals, reset)
             except InterruptedError:
                 continue
             except (AudioError, ValueError) as exc:
@@ -206,7 +217,7 @@ class Session:
                 if data is None:
                     self.errors[track_id] = error
                     continue
-                self.results[track_id] = data
+                self.results[track_id] = data | {"reset": reset}
                 if track.element is None:
                     track.tempos = [Tempo(**t) for t in data["tempos"]]
                     track.duration = data["duration"]
@@ -222,24 +233,34 @@ class Session:
         if len(pads) != len(set(pads)) or any(not 0 <= p <= 7 for p in pads):
             raise ValueError("Each pad from A to H can hold one hot cue")
         with self.lock:
-            if len(parsed) - len(pads) > self._memory_slots(self.tracks[track_id]):
+            if len(parsed) - len(pads) > self._memory_slots(self.tracks[track_id], self.results[track_id]["reset"]):
                 raise ValueError(f"rekordbox keeps up to {MAX_MEMORY_CUES} memory cues per track")
             data = self.results[track_id]
             data["cues"] = [c.to_dict() for c in parsed]
-            Path(data["file"]).write_text(json.dumps({k: v for k, v in data.items() if k != "file"}))
+            Path(data["file"]).write_text(json.dumps({k: v for k, v in data.items() if k not in ("file", "reset")}))
 
-    def export(self, path: str, ids: list[str]) -> int:
+    def _exportable(self, track_id: str) -> bool:
+        """Found cues are exported only while the settings still allow it, so turning reset off is safe."""
+        if track_id not in self.results or self.skipped(self.tracks[track_id]):
+            return False
+        return self.reset or not self.results[track_id]["reset"]
+
+    def export(self, path: str, ids: list[str]) -> tuple[int, str]:
+        """Write the new cues. Returns the track count and the backup of replaced cues, if there is one."""
         with self.lock:
-            items = []
-            for i in ids:
-                if i not in self.results or self.skipped(self.tracks[i]):
-                    continue
-                track = self.tracks[i]
-                cues = [Cue(**c) for c in self.results[i]["cues"]]
-                items.append((track, cues))
-            if not items:
+            ids = [i for i in ids if self._exportable(i)]
+            if not ids:
                 raise ValueError("No tracks with new cues to export")
-            return rbxml.write(path, items)
+            replaced = [self.tracks[i] for i in ids if self.results[i]["reset"]]
+            backup = ""
+            if replaced:
+                # Its own name every time, so a later export cannot overwrite the only copy of the old cues.
+                stamp = datetime.now().strftime("%Y-%m-%d %H.%M.%S")
+                target = Path(path)
+                backup = str(target.with_name(f"{target.stem} - old cues {stamp}.xml"))
+                rbxml.write(backup, [(t, []) for t in replaced], "House Cues - old cues")
+            items = [(self.tracks[i], [Cue(**c) for c in self.results[i]["cues"]]) for i in ids]
+            return rbxml.write(path, items, replace=replaced), backup
 
     # What the window reads
 
@@ -269,6 +290,8 @@ class Session:
             return {
                 "version": self.version,
                 "ready": list(self.results),
+                "exports": [i for i in self.results if self._exportable(i)],
+                "replaces": [i for i, r in self.results.items() if r["reset"] and self._exportable(i)],
                 "errors": self.errors,
                 "blocked": self.blocked,
                 "queue": self.queue,
@@ -278,9 +301,11 @@ class Session:
                 "total": self.total,
                 "strict": self.strict,
                 "single": self.include_single_memory,
+                "vocals": self.mark_vocals,
+                "reset": self.reset,
             }
 
     def track(self, track_id: str) -> dict:
         with self.lock:
             data = {k: v for k, v in self.results[track_id].items() if k != "file"}
-            return data | {"memorySlots": self._memory_slots(self.tracks[track_id])}
+            return data | {"memorySlots": self._memory_slots(self.tracks[track_id], data["reset"])}

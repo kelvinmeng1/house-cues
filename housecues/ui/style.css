@@ -95,7 +95,7 @@ i.vocal_out { background: var(--vocal_out); } i.voice { background: #7c3f77; }
 .nudge { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
 .nudge button { padding: 5px 4px; white-space: nowrap; }
 #remove { width: 100%; }
-#reset { margin-top: 12px; padding-left: 0; }
+#undo { margin-top: 12px; padding-left: 0; }
 
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: #1b1c1e; padding: 9px 16px; border-radius: 8px; max-width: 70vw; }
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 24px 28px; width: 540px; }
@@ -103,6 +103,9 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 dialog h2 { margin: 18px 0 2px; }
 dialog ol { margin: 0; padding-left: 20px; }
 dialog li { margin: 5px 0; }
+#exportedBackup { color: var(--soft); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+#replace p { margin-top: 10px; }
+#replaceText { color: var(--soft); }
 #blockedReason { color: var(--soft); margin: 4px 0 14px; }
 #exportedPath { color: var(--soft); overflow-wrap: anywhere; margin-top: 4px; user-select: text; -webkit-user-select: text; }
 dialog form { text-align: right; margin-top: 18px; }
@@ -114,3 +117,5 @@ dialog form { text-align: right; margin-top: 18px; }
   .legend i.voice, .legend .extra { display: none; }
   #library { width: 310px; }
 }
+
+#again { color: var(--soft); font-size: 12px; }

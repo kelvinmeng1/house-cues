@@ -69,7 +69,9 @@ def run_command(session: Session, args: argparse.Namespace) -> int:
         time.sleep(0.2)
     for track_id, error in session.errors.items():
         print(f"Not cued: {session.tracks[track_id].title}: {error}")
-    count = session.export(args.out, ids)
+    count, backup = session.export(args.out, ids)
+    if backup:
+        print(f"Saved the replaced cues to {backup}")
     print(f"Wrote {count} tracks to {args.out}")
     return 0
 
@@ -80,10 +82,14 @@ def main() -> int:
     parser.add_argument("--xml", help="rekordbox XML to read; runs without a window")
     parser.add_argument("--playlist", help='only this playlist, e.g. "Folder / Name"')
     parser.add_argument("--out", default="House Cues.xml", help="XML to write (default: %(default)s)")
+    parser.add_argument("--no-vocals", action="store_true", help="leave out vocal cues, which is also faster")
+    parser.add_argument("--reset", action="store_true", help="replace the cues of tracks that already have some")
     parser.add_argument("--strict", action="store_true", help="make every phrase exactly 16 measures")
     args, _ = parser.parse_known_args()  # macOS can add its own arguments when launching an app
     session = Session()
     session.strict = args.strict
+    session.mark_vocals = not args.no_vocals
+    session.reset = args.reset
     if args.xml:
         if Path(args.out).resolve() == Path(args.xml).resolve():
             parser.error("--out would overwrite the file being read")

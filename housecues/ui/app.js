@@ -6,7 +6,7 @@ const css = getComputedStyle(document.documentElement);
 const color = (kind) => css.getPropertyValue("--" + kind).trim() || css.getPropertyValue("--other").trim();
 
 let library = { version: -1, tracks: [], playlists: [] };
-let status = { ready: [], errors: {}, queue: [], done: 0, total: 0 };
+let status = { ready: [], exports: [], replaces: [], errors: {}, queue: [], done: 0, total: 0 };
 let ready = new Set();
 const chosen = new Set();
 const rows = new Map();
@@ -34,6 +34,8 @@ const attempt = (action) => async (...args) => {
   try { await action(...args); } catch (error) { toast(error.message); }
 };
 
+const tracks = (count) => `${count} ${count === 1 ? "track" : "tracks"}`;
+
 function time(seconds) {
   const tenths = Math.round(seconds * 10);
   return `${Math.floor(tenths / 600)}:${String(Math.floor(tenths / 10) % 60).padStart(2, "0")}.${tenths % 10}`;
@@ -41,7 +43,8 @@ function time(seconds) {
 
 /* Track list */
 
-const isSkipped = (t) => (t.hot > 0 || t.memory > 0) && !(t.single && status.single);
+const hasCues = (t) => (t.hot > 0 || t.memory > 0) && !(t.single && status.single);
+const isSkipped = (t) => hasCues(t) && !status.reset;
 
 function visible() {
   const list = $("playlist").value;
@@ -52,7 +55,7 @@ function visible() {
     return (!inside || inside.has(t.id)) && words.every((w) => text.includes(w));
   });
   // Songs that still need cues come first, then sampler sounds, which are too short to cue, then tracks with cues.
-  const group = (t) => (isSkipped(t) ? 2 : t.short ? 1 : 0);
+  const group = (t) => (hasCues(t) ? 2 : t.short ? 1 : 0);
   return shown.sort((a, b) => group(a) - group(b));  // keeps the library's order within each group
 }
 
@@ -123,7 +126,8 @@ function drawStates() {
     const error = status.errors[id];
     row.className = "track" + (id === open ? " open" : "") + (error ? " error" : ready.has(id) ? " ready" : "");
     state.textContent = skip ? "Has cues, skipped" : id === status.current ? `${Math.round(status.progress * 100)}%`
-      : queue.has(id) ? "Waiting" : error ? error : ready.has(id) ? "Cues ready" : "";
+      : queue.has(id) ? "Waiting" : error ? error : ready.has(id) ? (status.replaces.includes(id) ? "Cues ready, replaces old" : "Cues ready")
+      : hasCues(t) ? "Has cues" : "";
   }
   $("all").disabled = !selectable;
   $("all").checked = selectable > 0 && picked === selectable;
@@ -131,16 +135,22 @@ function drawStates() {
   $("allLabel").textContent = chosen.size ? `${chosen.size} selected` : "Select all";
   $("find").disabled = !chosen.size;
   $("find").textContent = chosen.size ? `Find cues in ${chosen.size} ${chosen.size === 1 ? "track" : "tracks"}` : "Find cues";
-  $("export").disabled = !ready.size;
-  $("export").textContent = ready.size ? `Export ${ready.size} ${ready.size === 1 ? "track" : "tracks"}` : "Export cues";
+  const count = status.exports.length;
+  $("export").disabled = !count;
+  $("export").textContent = count ? `Export ${tracks(count)}` : "Export cues";
 }
 
 async function refresh() {
   const before = ready.size;
   status = await api("status");
   ready = new Set(status.ready);
-  $("strict").checked = status.strict;
-  $("single").checked = status.single;
+  if (library.version === -1) {
+    // Only at the start: later, a status from just before a click would undo the click.
+    $("strict").checked = status.strict;
+    $("single").checked = status.single;
+    $("noVocals").checked = !status.vocals;
+    $("reset").checked = status.reset;
+  }
   if (status.version !== library.version) await loadLibrary();
   else drawStates();
   const working = status.current !== null || status.queue.length > 0;
@@ -415,25 +425,46 @@ $("all").onchange = () => {
   for (const { t } of rows.values()) if (!isSkipped(t)) $("all").checked ? chosen.add(t.id) : chosen.delete(t.id);
   drawStates();
 };
-$("strict").onchange = $("single").onchange = attempt(async () => {
-  await api("settings", { strict: $("strict").checked, single: $("single").checked });
+$("strict").onchange = $("single").onchange = $("noVocals").onchange = $("reset").onchange = attempt(async (event) => {
+  await api("settings", {
+    strict: $("strict").checked,
+    single: $("single").checked,
+    vocals: !$("noVocals").checked,
+    reset: $("reset").checked,
+  });
   await refresh();
-  drawList();  // the single memory cue setting changes which tracks come first
+  for (const t of library.tracks) if (isSkipped(t)) chosen.delete(t.id);
+  if (["strict", "noVocals"].includes(event.target.id)) $("again").hidden = !ready.size;
+  drawList();  // these settings change which tracks come first
 });
 $("find").onclick = attempt(async () => {
   if (open && chosen.has(open)) closeTrack();
   blockedShown = false;
+  $("again").hidden = true;
   await api("analyze", { ids: [...chosen] });
   chosen.clear();
   await refresh();
 });
 $("privacy").onclick = attempt(async () => api("privacy", {}));
 $("stop").onclick = attempt(async () => { await api("cancel", {}); await refresh(); });
+function confirmReplace(count) {
+  const dialog = $("replace");
+  $("replaceTitle").textContent = `Replace the cues on ${tracks(count)}?`;
+  const others = status.exports.length - count;
+  $("replaceText").textContent = others ? `The other ${tracks(others)} in this export had no cues.` : "";
+  dialog.returnValue = "";
+  dialog.showModal();
+  return new Promise((done) => (dialog.onclose = () => done(dialog.returnValue === "yes")));
+}
 $("export").onclick = attempt(async () => {
-  const result = await api("export", { ids: status.ready });
+  await refresh();
+  if (status.replaces.length && !(await confirmReplace(status.replaces.length))) return;
+  const result = await api("export", { ids: status.exports });
   if (!result.count) return;
-  $("exportedTitle").textContent = `Saved cues for ${result.count} ${result.count === 1 ? "track" : "tracks"}`;
+  $("exportedTitle").textContent = `Saved cues for ${tracks(result.count)}`;
   $("exportedPath").textContent = result.path;
+  $("exportedBackup").hidden = !result.backup;
+  $("exportedBackup").textContent = "Old cues: " + result.backup;
   $("exported").showModal();
 });
 $("addMemory").onclick = () => {
@@ -443,7 +474,7 @@ $("addMemory").onclick = () => {
 };
 for (const button of document.querySelectorAll("[data-beats]")) button.onclick = () => nudge(+button.dataset.beats);
 $("remove").onclick = remove;
-$("reset").onclick = () => { data.cues = data.original.map((c) => ({ ...c })); selected = null; changed(); };
+$("undo").onclick = () => { data.cues = data.original.map((c) => ({ ...c })); selected = null; changed(); };
 
 document.onkeydown = (event) => {
   if (!data || document.querySelector("dialog[open]") || event.target.matches("input[type=search], select")) return;

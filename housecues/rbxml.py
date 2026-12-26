@@ -8,7 +8,7 @@ from __future__ import annotations
 import copy
 import os
 import xml.etree.ElementTree as ET
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from urllib.parse import quote, unquote
@@ -173,10 +173,16 @@ def _mark(cue: Cue) -> ET.Element:
     return ET.Element("POSITION_MARK", attributes)
 
 
-def write(path: str | Path, items: Iterable[tuple[Track, list[Cue]]], playlist: str = "House Cues") -> int:
+def write(
+    path: str | Path,
+    items: Iterable[tuple[Track, list[Cue]]],
+    playlist: str = "House Cues",
+    replace: Collection[Track] = (),
+) -> int:
     """Write the tracks and their new cues, plus a playlist holding them. Returns the count.
 
-    A track that came from rekordbox keeps every field and its beatgrid exactly as exported.
+    A track that came from rekordbox keeps every field and its beatgrid exactly as exported. It
+    also keeps the cues it had, unless it is in `replace`.
     """
     root = ET.Element("DJ_PLAYLISTS", {"Version": "1.0.0"})
     ET.SubElement(root, "PRODUCT", {"Name": "House Cues", "Version": __version__, "Company": ""})
@@ -188,6 +194,9 @@ def write(path: str | Path, items: Iterable[tuple[Track, list[Cue]]], playlist: 
     for track, cues in items:
         if track.element is not None:
             element = copy.deepcopy(track.element)
+            if any(track is t for t in replace):
+                for mark in element.findall("POSITION_MARK"):
+                    element.remove(mark)
             track_id = element.get("TrackID", "")
         else:
             element = _new_element(track)

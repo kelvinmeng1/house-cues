@@ -1,8 +1,10 @@
 import errno
 import io
+import json
 import time
 import urllib.error
 import urllib.request
+import wave
 import xml.etree.ElementTree as ET
 
 import numpy as np
@@ -54,7 +56,6 @@ def test_library_marks_sounds_too_short_to_cue(opened):
 
 def test_aiff_plays_as_wav_on_windows(opened, tmp_path, monkeypatch):
     import threading
-    import wave
 
     song = tmp_path / "c.aiff"
     song.write_bytes(b"")
@@ -74,8 +75,8 @@ def test_aiff_plays_as_wav_on_windows(opened, tmp_path, monkeypatch):
         server.server_close()
 
 
-def result(cues, folder):
-    return {"cues": [c.to_dict() for c in cues], "file": str(folder / "result.json")}
+def result(cues, folder, reset=False):
+    return {"cues": [c.to_dict() for c in cues], "file": str(folder / "result.json"), "reset": reset}
 
 
 def test_reads_tracks_cues_and_playlists(opened):
@@ -97,7 +98,7 @@ def test_location_round_trip(path):
 def test_export_keeps_track_details_and_leaves_out_cued_tracks(opened, tmp_path):
     opened.results = {i: result(NEW, tmp_path) for i in ("11", "12")}
     out = tmp_path / "out.xml"
-    assert opened.export(str(out), ["11", "12"]) == 1
+    assert opened.export(str(out), ["11", "12"]) == (1, "")
     root = ET.parse(out).getroot()
     (track,) = root.findall("COLLECTION/TRACK")
     assert root.find("COLLECTION").get("Entries") == "1"
@@ -181,3 +182,58 @@ def test_server_needs_its_token_and_serves_ranges(opened, tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def starts(path):
+    root = ET.parse(path).getroot()
+    return {
+        t.get("TrackID"): [m.get("Start") for m in t.findall("POSITION_MARK")]
+        for t in root.iter("TRACK")
+        if t.get("TrackID")
+    }
+
+
+def test_reset_replaces_old_cues_and_backs_them_up(opened, tmp_path):
+    opened.reset = True
+    assert not any(opened.skipped(t) for t in opened.tracks.values())
+    opened.results = {"11": result(NEW, tmp_path), "12": result([Cue(5.0, 0, "First beat", "start")], tmp_path, True)}
+    assert opened.status()["replaces"] == ["12"]
+    out = tmp_path / "out.xml"
+    count, backup = opened.export(str(out), ["11", "12"])
+    assert count == 2
+    assert starts(out) == {"11": ["0.025", "0.025"], "12": ["5.000"]}
+    assert starts(backup) == {"12": ["1.0", "1.0"]}
+    assert len(opened.tracks["12"].element.findall("POSITION_MARK")) == 2
+
+
+def test_turning_reset_off_again_leaves_cued_tracks_out(opened, tmp_path):
+    opened.results = {"11": result(NEW, tmp_path), "12": result(NEW, tmp_path, True)}
+    assert opened.status()["exports"] == ["11"]
+    assert opened.export(str(tmp_path / "out.xml"), ["11", "12"]) == (1, "")
+    assert opened.start(["12"]) is None and not opened.queue
+
+
+def test_reset_track_has_room_for_ten_memory_cues(opened, tmp_path):
+    opened.results = {"13": result([], tmp_path, True)}
+    opened.set_cues("13", [Cue(float(i), -1, "Phrase", "phrase").to_dict() for i in range(10)])
+    assert "reset" not in json.loads((tmp_path / "result.json").read_text())
+
+
+def test_leaving_out_vocals_skips_the_model_and_has_its_own_results(opened, tmp_path, monkeypatch):
+    song = tmp_path / "song.wav"
+    rate = audio.SAMPLE_RATE
+    with wave.open(str(song), "wb") as file:
+        file.setparams((1, 2, rate, 0, "NONE", ""))
+        beat = np.sin(np.arange(rate // 2) / 20) * np.exp(-np.arange(rate // 2) / 2000)
+        file.writeframes((np.tile(beat, 80) * 20000).astype("<i2").tobytes())
+    track = opened.tracks["11"]
+    track.path = str(song)
+    monkeypatch.setattr(session, "VocalDetector", lambda: pytest.fail("the vocal model was loaded"))
+    opened.mark_vocals = False
+    opened.start(["11"])
+    deadline = time.monotonic() + 20
+    while opened.status()["done"] < 1 and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert opened.errors == {}
+    assert opened.track("11")["vocals"] == []
+    assert opened._cache_file(track, False, True, False) != opened._cache_file(track, False, False, False)

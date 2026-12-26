@@ -178,6 +178,8 @@ class Handler(BaseHTTPRequestHandler):
         elif route == "api/settings":
             session.strict = bool(data["strict"])
             session.include_single_memory = bool(data["single"])
+            session.mark_vocals = bool(data["vocals"])
+            session.reset = bool(data["reset"])
         elif route == "api/privacy":
             if sys.platform == "darwin":
                 page = "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"
@@ -188,7 +190,8 @@ class Handler(BaseHTTPRequestHandler):
             paths = pick("save")
             if not paths:
                 return {"count": 0}
-            return {"count": session.export(paths[0], data["ids"]), "path": paths[0]}
+            count, backup = session.export(paths[0], data["ids"])
+            return {"count": count, "path": paths[0], "backup": backup}
         else:
             raise ValueError("Unknown action")
         return {"ok": True}

@@ -39,12 +39,13 @@ def _waveform(spectrum: np.ndarray, duration: float, bin_hz: float) -> list[list
 def analyze(
     path: str,
     tempos: list[grid.Tempo],
-    detector: vocals.VocalDetector,
+    detector: vocals.VocalDetector | None,
     *,
     strict: bool = False,
     memory_slots: int = cues.MAX_MEMORY_CUES,
     progress: Callable[[float], None] = lambda _: None,
 ) -> Result:
+    """Without a detector, vocals are left out, which is also much faster."""
     stereo = audio.load(path)
     duration = stereo.shape[1] / audio.SAMPLE_RATE
     if duration < MIN_SECONDS:
@@ -70,9 +71,11 @@ def analyze(
     del spectrum
     progress(0.25)
 
-    level, share = detector.activity(stereo, lambda done: progress(0.25 + 0.75 * done))
-    bar_seconds = 4 * float(np.median(np.diff(beats.times)))
-    sections = vocals.find_sections(level, share, bar_seconds)
+    sections: list[vocals.Section] = []
+    if detector is not None:
+        level, share = detector.activity(stereo, lambda done: progress(0.25 + 0.75 * done))
+        bar_seconds = 4 * float(np.median(np.diff(beats.times)))
+        sections = vocals.find_sections(level, share, bar_seconds)
     return Result(
         cues=cues.plan(beats, found, sections, first, memory_slots),
         duration=duration,

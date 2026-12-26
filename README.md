@@ -6,7 +6,7 @@ Automatically set cues for dance music!
 - **Memory cues** on every other 16-measure phrase, named Phrase 2, Phrase 3 and so on. When a track has more phrases than rekordbox has memory cues, the rest go on hot cues.
 - **The hot cues left over** go to vocals: first where they start and where they leave the track for good, then the breaks in between, longest first.
 
-Tracks that already have cues are skipped. The app never touches your rekordbox library: it saves an XML file that you import yourself. All analysis happens on your computer.
+Tracks that already have cues are skipped, unless you choose to reset them. The app never touches your rekordbox library: it saves an XML file that you import yourself. All analysis happens on your computer.
 
 **Note**: House Cues works only on music that is 4/4, and works best on music that sets each phrase sixteen measures long.
 
@@ -63,6 +63,8 @@ Right-click the *tracks*, not the playlist. Since version 5.6.1, importing a pla
 - **Phrases are not always 16 measures.** If a track clearly has a shorter or longer section, the app follows the music and carries on in 16s from there. Tick **Make every phrase exactly 16 measures** to turn that off.
 - **rekordbox keeps 10 memory cues per track.** With phrase 1 on pad A, that covers 11 phrases. Past that, the phrases with the biggest changes go on pads B to H. That makes room for 18 phrases, about 9 minutes at 124 BPM. Beyond 18, the least noticeable ones are left out.
 - **rekordbox may have added a memory cue by itself.** Tick **Include tracks with only one memory cue** if it did. That cue is kept.
+- **Vocals are optional.** Tick **Leave out vocal cues** for phrases only. It is also much faster.
+- **You can start over on tracks that have cues.** Tick **Reset cues on tracks that have them** and select the tracks. Importing the export then replaces all their hot cues, memory cues and saved loops, so House Cues also saves the old ones in a second file, which you can import to get them back. Replacing on import was [measured on rekordbox 7.3.0 for Windows](https://github.com/fantuz/recordbox/issues/211). Try one track first.
 - **Vocal detection makes mistakes.** Synths that sound like a voice can be marked, and very quiet or heavily chopped vocals can be missed.
 - **Audio files without rekordbox** can be added directly. The app then estimates the beatgrid, assuming a steady tempo between 110 and 140 BPM, so the XML route is more accurate.
 
@@ -71,6 +73,8 @@ Right-click the *tracks*, not the playlist. Since version 5.6.1, importing a pla
 ```sh
 housecues --xml library.xml --playlist "Folder / Name" --out "House Cues.xml"
 ```
+
+Add `--no-vocals`, `--reset` or `--strict` for the same options as in the window.
 
 ## Develop
 

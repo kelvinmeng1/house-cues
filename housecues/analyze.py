@@ -64,8 +64,9 @@ def analyze(
         offset = phrases.find_downbeat(score, spectrum, beats.times, frame_rate, bin_hz, hint)
         tempos = [grid.Tempo(round(start, 3), bpm, (4 - offset) % 4 + 1)]
     beats = grid.build(tempos, duration)
-    score = phrases.novelty(phrases.beat_features(spectrum, beats, frame_rate, bin_hz))
+    features = phrases.beat_features(spectrum, beats, frame_rate, bin_hz)
     first = phrases.first_audible_beat(spectrum, beats, frame_rate)
+    score = phrases.favour_drops(phrases.novelty(features), features, beats, first)
     found = phrases.find(score, beats, first, strict=strict)
     waveform = _waveform(spectrum, duration, bin_hz)
     del spectrum
@@ -79,7 +80,7 @@ def analyze(
         sections = vocals.find_sections(level, share, bar_seconds)
         sung = vocals.lasting(sections, bar_seconds)
     return Result(
-        cues=cues.plan(beats, found, sung, first, memory_slots),
+        cues=cues.plan(beats, found, sung, first, memory_slots, phrases_only=detector is None),
         duration=duration,
         tempos=tempos,
         grid=beats,

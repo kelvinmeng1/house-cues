@@ -54,27 +54,32 @@ def plan(
     vocals: Section | None,
     first_beat: int,
     memory_slots: int = MAX_MEMORY_CUES,
+    *,
+    phrases_only: bool = False,
 ) -> list[Cue]:
     """Pad A marks the beginning, which is also phrase 1. B and C are for vocals only.
 
     The other phrases go on memory cues, except where a vocal cue already marks the beat. When
     memory cues run out, the phrases where the music changes most move to pads D to H.
+
+    With `phrases_only`, there are no vocal cues to keep pads for: the phrases go on A to H in
+    order, and the ones after that on memory cues.
     """
+    first_pad = 1 if phrases_only else FIRST_PHRASE_PAD
     vocal = _vocal_cues(grid, phrases, vocals, first_beat) if vocals else []
     taken = {first_beat} | {beat for beat, _ in vocal}
     numbered = enumerate(zip(phrases.beats, phrases.strength, strict=True), start=1)
     starts = [s for s in numbered if s[1][0] not in taken]
     ranked = sorted(starts, key=lambda s: s[1][1], reverse=True)
-    room = memory_slots + PADS - FIRST_PHRASE_PAD
+    room = memory_slots + PADS - first_pad
     if len(starts) > room:  # more than about 8 minutes of music: keep the clearest phrases
         ranked = ranked[:room]
         starts = sorted(ranked)
-    on_pads = sorted(ranked[: max(0, len(starts) - memory_slots)])
+    on_pads = starts[: PADS - first_pad] if phrases_only else sorted(ranked[: max(0, len(starts) - memory_slots)])
 
     cues = [Cue(float(grid.times[first_beat]), 0, "First beat", "start"), *(cue for _, cue in vocal)]
     cues += [
-        Cue(float(grid.times[b]), pad, f"Phrase {n}", "phrase")
-        for pad, (n, (b, _)) in enumerate(on_pads, FIRST_PHRASE_PAD)
+        Cue(float(grid.times[b]), pad, f"Phrase {n}", "phrase") for pad, (n, (b, _)) in enumerate(on_pads, first_pad)
     ]
     cues += [Cue(float(grid.times[s[1][0]]), MEMORY, f"Phrase {s[0]}", "phrase") for s in starts if s not in on_pads]
     return cues

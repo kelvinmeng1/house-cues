@@ -13,7 +13,16 @@ PHRASE_BARS = 16
 
 # House is built in 16s, so any other length has to be earned by a clear change in the music.
 # Costs are in the same unit as novelty, where an obvious section change scores around 3 to 6.
-LENGTH_COST = {16: 0.0, 8: 3.0, 24: 4.0, 4: 6.0, 12: 6.0, 20: 6.0}
+LENGTH_COST = {16: 0.0, 8: 4.0, 24: 5.0, 12: 7.0, 20: 7.0}
+SHORTEST = min(LENGTH_COST)
+# The music before the first full phrase, by how many measures it is past a multiple of 16.
+LEAD_COST = {0: 0.0, 8: 2.0, 4: 4.0, 12: 4.0}
+OTHER_LEAD_COST = 7.0
+# Straight 16s are kept unless other lengths fit the music better by this much in total.
+MISFIT = 6.0
+
+BASS_BANDS = 5  # of the 24 loudness bands: up to about 110 Hz, which is the kick and the bass line
+DROP_BONUS = 2.0
 
 
 @dataclass(frozen=True)
@@ -69,40 +78,68 @@ def first_audible_beat(spectrum: np.ndarray, grid: Grid, frame_rate: float) -> i
     return int(grid.downbeats[0])
 
 
-def find(score: np.ndarray, grid: Grid, first_beat: int, *, strict: bool = False) -> Phrases:
-    """Choose phrase starts that land on real changes while staying in 16s.
+def favour_drops(score: np.ndarray, features: np.ndarray, grid: Grid, first_beat: int) -> np.ndarray:
+    """Raise the score where the bass comes back, and lower it where the bass leaves just before that.
 
-    Dynamic programming over measures. With `strict`, every phrase is exactly 16 measures and
-    only the starting offset is chosen.
+    A fill or build changes the music as much as the drop it leads into, but the phrase starts
+    on the drop.
+    """
+    bars = np.array([int(b) for b in grid.downbeats if b >= first_beat])
+    if len(bars) < 2 * SHORTEST:
+        return score
+    level = features[:, :BASS_BANDS].mean(axis=1)
+    level = np.array([level[b : b + BEATS_PER_BAR].mean() for b in bars])
+    bass = level > 0.75 * np.percentile(level, 75)
+    score = score.copy()
+    for bar in range(4, len(bars) - 4):
+        if bass[bar : bar + 4].all() and not bass[bar - 2 : bar].any():
+            score[bars[bar]] += DROP_BONUS
+        elif bass[bar - 4 : bar].all() and not bass[bar]:
+            soon = range(bar + 1, bar + SHORTEST)
+            if any(bass[b : b + 2].all() for b in soon):
+                score[bars[bar]] = min(score[bars[bar]], 0.0)
+    return score
+
+
+def _best_starts(gains: np.ndarray, costs: dict[int, float]) -> tuple[list[int], float]:
+    """The measures where phrases start, and how well they fit. Measure 0 always starts one."""
+    count = len(gains)
+    best = np.full(count, -np.inf)
+    previous = np.zeros(count, dtype=int)
+    best[0] = 0.0
+    for bar in range(SHORTEST, count):
+        if bar < SHORTEST + PHRASE_BARS:
+            best[bar] = gains[bar] - LEAD_COST.get(bar % PHRASE_BARS, OTHER_LEAD_COST)
+        for length, cost in costs.items():
+            if bar - length >= SHORTEST and best[bar - length] + gains[bar] - cost > best[bar]:
+                best[bar] = best[bar - length] + gains[bar] - cost
+                previous[bar] = bar - length
+
+    end = max(range(max(0, count - PHRASE_BARS), count), key=lambda b: best[b])
+    fit = float(best[end])
+    starts = [end]
+    while starts[-1] > 0:
+        starts.append(int(previous[starts[-1]]))
+    return starts[::-1], fit
+
+
+def find(score: np.ndarray, grid: Grid, first_beat: int, *, strict: bool = False) -> Phrases:
+    """Choose phrase starts that land on real changes.
+
+    Every phrase is 16 measures, after a first one of 8 to 23 that takes in any short intro. Only
+    when the music clearly does not fit that are other lengths used, and never with `strict`.
     """
     bars = [int(b) for b in grid.downbeats if b >= first_beat]
     if not bars:
         return Phrases([first_beat], [0.0])
     gains = score[bars]
-    count = len(bars)
-    costs = {PHRASE_BARS: 0.0} if strict else LENGTH_COST
-
-    best = np.full(count, -np.inf)
-    previous = np.full(count, -1)
-    for bar in range(count):
-        if bar < PHRASE_BARS:
-            # A short lead-in before the first full phrase is allowed, preferably of 4 or 8.
-            best[bar] = 0.0 if bar == 0 else gains[bar] - (3.0 if bar % 8 == 0 else 5.0 if bar % 4 == 0 else 7.0)
-        for length, cost in costs.items():
-            if bar >= length and best[bar - length] + gains[bar] - cost > best[bar]:
-                best[bar] = best[bar - length] + gains[bar] - cost
-                previous[bar] = bar - length
-
-    end = max(range(max(0, count - PHRASE_BARS), count), key=lambda b: best[b])
-    chosen = []
-    while end >= 0:
-        chosen.append(end)
-        end = int(previous[end])
-    chosen.reverse()
-    if chosen[0] != 0:
-        chosen.insert(0, 0)
+    chosen, fit = _best_starts(gains, {PHRASE_BARS: 0.0})
+    if not strict:
+        other, other_fit = _best_starts(gains, LENGTH_COST)
+        if other_fit - fit >= MISFIT:
+            chosen = other
     # A "phrase" starting in the last couple of measures is just the ending ringing out.
-    while len(chosen) > 1 and count - chosen[-1] < 4:
+    while len(chosen) > 1 and len(bars) - chosen[-1] < 4:
         chosen.pop()
     return Phrases([bars[c] for c in chosen], [float(gains[c]) for c in chosen])
 

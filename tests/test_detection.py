@@ -43,7 +43,8 @@ def phrase_bars(mono, tempo, strict=False):
     beats = grid.build([tempo], len(mono) / RATE)
     rate, bin_hz = RATE / 512, RATE / 2048
     first = phrases.first_audible_beat(spectrum, beats, rate)
-    score = phrases.novelty(phrases.beat_features(spectrum, beats, rate, bin_hz))
+    features = phrases.beat_features(spectrum, beats, rate, bin_hz)
+    score = phrases.favour_drops(phrases.novelty(features), features, beats, first)
     found = phrases.find(score, beats, first, strict=strict)
     return first, [(b - first) / 4 for b in found.beats]
 
@@ -59,6 +60,22 @@ def test_regular_track_gets_a_phrase_every_16_measures():
 def test_short_section_realigns_the_phrases_after_it():
     mono = house([(16, "kick hat"), (16, FULL), (8, "pad"), (16, FULL), (16, "kick")])
     assert phrase_bars(mono, grid.Tempo(0.0, 124.0))[1] == [0, 16, 32, 40, 56]
+
+
+def test_fill_before_a_drop_does_not_start_a_phrase():
+    # The bass leaves at measure 16 and the drop comes at 20, as in a 20-measure intro.
+    mono = house([(12, "kick hat"), (4, "kick hat bass"), (4, "hat pad"), (16, FULL), (16, "kick hat"), (16, FULL)])
+    assert phrase_bars(mono, grid.Tempo(0.0, 124.0))[1] == [0, 20, 36, 52]
+
+
+def test_short_intro_comes_before_straight_16s():
+    mono = house([(8, "hat"), (16, "kick hat"), (16, FULL), (16, "pad"), (16, FULL)])
+    assert phrase_bars(mono, grid.Tempo(0.0, 124.0))[1] == [0, 8, 24, 40, 56]
+
+
+def test_dropout_inside_a_phrase_does_not_split_it():
+    mono = house([(16, "kick hat"), (12, FULL), (4, "hat pad"), (16, FULL), (16, "kick hat"), (16, FULL)])
+    assert phrase_bars(mono, grid.Tempo(0.0, 124.0))[1] == [0, 16, 32, 48, 64]
 
 
 def test_strict_mode_only_uses_16s():
@@ -182,6 +199,14 @@ def test_phrases_past_the_memory_cues_go_on_pads_from_d(count, extra):
     assert sorted(names + memory) == sorted(f"Phrase {n}" for n in range(2, count + 1))
     times = [pads[pad][1] for pad in extra]
     assert times == sorted(times)
+
+
+@pytest.mark.parametrize("count", [3, 8, 12, 18])
+def test_without_vocal_cues_the_phrases_go_on_the_pads_in_order(count):
+    pads, memory = planned(count, None, phrases_only=True)
+    assert "".join(pads) == "ABCDEFGH"[:count]
+    assert [name for name, _ in pads.values()][1:] == [f"Phrase {n}" for n in range(2, min(count, 8) + 1)]
+    assert memory == [f"Phrase {n}" for n in range(9, count + 1)]
 
 
 def test_very_long_track_fills_every_slot():

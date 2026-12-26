@@ -6,6 +6,7 @@ Automatically set cues for dance music!
 - **Memory cues** on every other 16-measure phrase, named Phrase 2, Phrase 3 and so on. A phrase that starts together with a vocal cue has no cue of its own.
 - **Hot cue B** where the vocals begin, and **hot cue C** where they end for good. Both stay empty when a track has no vocals.
 - **Hot cues D to H** only for tracks with more phrases than rekordbox has memory cues.
+- **Without vocal cues**, the phrases go on hot cues A to H in order, and any after the eighth on memory cues.
 
 Tracks that already have cues are skipped, unless you choose to reset them. The app never touches your rekordbox library: it saves an XML file that you import yourself. All analysis happens on your computer.
 
@@ -61,10 +62,10 @@ Right-click the *tracks*, not the playlist. Since version 5.6.1, importing a pla
 ## Good to know
 
 - **Cues are only as good as the beatgrid.** They land on rekordbox's own beats, so fix the grid first if it is off.
-- **Phrases are not always 16 measures.** If a track clearly has a shorter or longer section, the app follows the music and carries on in 16s from there. Tick **Make every phrase exactly 16 measures** to turn that off.
-- **rekordbox keeps 10 memory cues per track.** With phrase 1 on pad A, that covers 11 phrases. Past that, the phrases with the biggest changes go on pads D to H. That makes room for 16 phrases, about 8 minutes at 124 BPM. Beyond that, the least noticeable ones are left out.
+- **Phrases are not always 16 measures.** The app first tries 16 measures throughout, after a short intro if there is one. Only when the music clearly does not fit that does it follow the shorter and longer sections. A fill or drop-out right before a drop belongs to the phrase before it. Tick **Make every phrase exactly 16 measures** to turn that off.
+- **rekordbox keeps 10 memory cues per track.** With phrase 1 on pad A, that covers 11 phrases. Past that, the phrases with the biggest changes go on pads D to H. That makes room for 16 phrases, about 8 minutes at 124 BPM, or 18 without vocal cues. Beyond that, the least noticeable ones are left out.
 - **rekordbox may have added a memory cue by itself.** Tick **Include tracks with only one memory cue** if it did. That cue is kept.
-- **Vocals are optional.** Tick **Leave out vocal cues** for phrases only. It takes only a few seconds per track.
+- **Vocals are optional.** Tick **Leave out vocal cues** for phrases only, on hot cues A to H in order. It takes only a few seconds per track.
 - **You can start over on tracks that have cues.** Tick **Reset cues on tracks that have them** and select the tracks. Importing the export then replaces all their hot cues, memory cues and saved loops, so House Cues also saves the old ones in a second file, which you can import to get them back. Replacing on import was [measured on rekordbox 7.3.0 for Windows](https://github.com/fantuz/recordbox/issues/211). Try one track first.
 - **Vocal detection makes mistakes.** Synths that sound like a voice can be marked, and very quiet or heavily chopped vocals can be missed. A few seconds of voice far away from the other vocals, such as a tag in the outro, are left out on purpose.
 - **Audio files without rekordbox** can be added directly. The app then estimates the beatgrid, assuming a steady tempo between 110 and 140 BPM, so the XML route is more accurate.
@@ -91,7 +92,7 @@ python3.13 packaging/build_windows.py             # makes dist/House-Cues-Setup-
 
 Pushing a tag such as `v0.1.0` builds the Mac and Windows versions and publishes them as a release.
 
-How it works: phrases come from comparing the music before and after every measure, then choosing the set of starts that best fits both those changes and 16-measure phrasing (`phrases.py`). Vocals come from separating the voice with [Demucs](https://github.com/facebookresearch/demucs) and finding where it is loud enough to matter (`vocals.py`). Demucs runs on the graphics chip of Apple silicon Macs through [demucs-mlx](https://github.com/ssmall256/demucs-mlx), and on the processor elsewhere through [an ONNX version](https://huggingface.co/StemSplitio/htdemucs-onnx).
+How it works: phrases come from comparing the music before and after every measure, then choosing where a run of 16-measure phrases fits those changes best, or a mix of lengths when that fits much better (`phrases.py`). Vocals come from separating the voice with [Demucs](https://github.com/facebookresearch/demucs) and finding where it is loud enough to matter (`vocals.py`). Demucs runs on the graphics chip of Apple silicon Macs through [demucs-mlx](https://github.com/ssmall256/demucs-mlx), and on the processor elsewhere through [an ONNX version](https://huggingface.co/StemSplitio/htdemucs-onnx).
 
 ## License
 

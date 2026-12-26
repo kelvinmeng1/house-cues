@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import rbxml
 from .analyze import analyze
-from .audio import AUDIO_EXTENSIONS, AudioError
+from .audio import AUDIO_EXTENSIONS, AccessError, AudioError
 from .cues import MAX_MEMORY_CUES, MEMORY, Cue
 from .grid import Tempo
 from .vocals import VocalDetector
@@ -41,6 +41,7 @@ class Session:
         self.version = 0  # goes up when the track list changes, so the window knows to reload it
         self.results: dict[str, dict] = {}
         self.errors: dict[str, str] = {}
+        self.blocked = ""  # why files could not be read, when the system denied access in this run
         self.queue: list[str] = []
         self.current: str | None = None
         self.progress = 0.0
@@ -160,6 +161,7 @@ class Session:
             busy = self._worker is not None and self._worker.is_alive() and not self._cancel
             if not busy:
                 self.done = self.total = 0
+                self.blocked = ""
                 self.queue = []
             self.queue += waiting
             self.total += len(waiting)
@@ -193,6 +195,8 @@ class Session:
                 continue
             except (AudioError, ValueError) as exc:
                 error, data = str(exc), None
+                if isinstance(exc, AccessError):
+                    self.blocked = error
             except Exception as exc:  # one bad track must not stop the rest
                 error, data = f"Analysis failed ({type(exc).__name__}: {exc})", None
             with self.lock:
@@ -265,6 +269,7 @@ class Session:
                 "version": self.version,
                 "ready": list(self.results),
                 "errors": self.errors,
+                "blocked": self.blocked,
                 "queue": self.queue,
                 "current": self.current,
                 "progress": self.progress,

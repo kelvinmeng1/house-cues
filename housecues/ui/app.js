@@ -14,6 +14,7 @@ let open = null;      // id of the track in the editor
 let data = null;      // its analysis
 let selected = null;  // the selected cue
 let overviewImage = null;
+let blockedShown = false;  // once per run
 
 async function api(route, body) {
   const response = await fetch("api/" + route, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
@@ -140,6 +141,11 @@ async function refresh() {
   if (status.version !== library.version) await loadLibrary();
   else drawStates();
   const working = status.current !== null || status.queue.length > 0;
+  if (!working && status.blocked && !blockedShown) {
+    blockedShown = true;
+    $("blockedReason").textContent = status.blocked + ".";
+    $("blocked").showModal();
+  }
   $("working").hidden = !working;
   $("bar").value = status.total ? (status.done + (status.current ? status.progress : 0)) / status.total : 0;
   $("count").textContent = `${status.done} of ${status.total} done`;
@@ -412,10 +418,12 @@ $("strict").onchange = $("single").onchange = attempt(async () => {
 });
 $("find").onclick = attempt(async () => {
   if (open && chosen.has(open)) closeTrack();
+  blockedShown = false;
   await api("analyze", { ids: [...chosen] });
   chosen.clear();
   await refresh();
 });
+$("privacy").onclick = attempt(async () => api("privacy", {}));
 $("stop").onclick = attempt(async () => { await api("cancel", {}); await refresh(); });
 $("export").onclick = attempt(async () => {
   const result = await api("export", { ids: status.ready });
@@ -434,7 +442,7 @@ $("remove").onclick = remove;
 $("reset").onclick = () => { data.cues = data.original.map((c) => ({ ...c })); selected = null; changed(); };
 
 document.onkeydown = (event) => {
-  if (!data || $("exported").open || event.target.matches("input[type=search], select")) return;
+  if (!data || document.querySelector("dialog[open]") || event.target.matches("input[type=search], select")) return;
   const actions = {
     " ": toggle,
     ArrowLeft: () => nudge(event.shiftKey ? -4 : -1),

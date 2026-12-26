@@ -3,7 +3,7 @@
     python packaging/build_mac.py --arch arm64
 
 The app is a standalone Python, the packages in requirements-mac.txt and this project, laid out
-as a Mac app bundle. Nothing is compiled, which is why it also builds on Linux.
+as a Mac app bundle. Only the small launcher is compiled. On Linux, first pip install ziglang.
 """
 
 from __future__ import annotations
@@ -30,25 +30,55 @@ ARCHES = {
 MIN_MACOS = "14.0"
 UNUSED = ("test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3", "site-packages", "turtle.py")
 
-LAUNCHER = """#!/bin/sh
-contents="$(cd "$(dirname "$0")/.." && pwd)"
-export PYTHONHOME="$contents/Resources/python"
-export PYTHONPATH="$contents/Resources/app"
-export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1
-exec "$contents/MacOS/python" -P -m housecues "$@"
-"""
+# macOS shows these when it asks whether the app may read a protected place.
+MUSIC = "House Cues reads your music files to find phrases and vocals."
+PROTECTED = ("RemovableVolumes", "NetworkVolumes", "DesktopFolder", "DocumentsFolder", "DownloadsFolder")
+# Signs Mac apps on Linux.
+RCODESIGN = "apple-codesign-0.29.0-x86_64-unknown-linux-musl"
+RCODESIGN_SHA256 = "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002"
+
+
+def download(url: str, target: Path, digest: str) -> Path:
+    if not target.exists():
+        urllib.request.urlretrieve(url, target)
+    if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+        target.unlink()
+        sys.exit(f"{target.name} does not match its checksum")
+    return target
+
+
+def compile_launcher(arch: str, target: Path) -> None:
+    """Uses Apple's compiler on a Mac, and Zig (pip install ziglang) elsewhere."""
+    if sys.platform == "darwin":
+        command = ["cc", "-arch", arch, f"-mmacosx-version-min={MIN_MACOS}"]
+    else:
+        cpu = "aarch64" if arch == "arm64" else arch
+        command = [sys.executable, "-m", "ziglang", "cc", "-target", f"{cpu}-macos.{MIN_MACOS}"]
+    subprocess.run([*command, "-O2", "-Wall", "-o", str(target), str(HERE / "launcher.c")], check=True)
+
+
+def sign(app: Path, work: Path) -> None:
+    """Ad-hoc signature: no developer certificate, but macOS can tell which app is asking for access."""
+    if sys.platform == "darwin":
+        subprocess.run(
+            ["codesign", "--force", "--sign", "-", str(app / "Contents/Frameworks/libpython3.13.dylib")], check=True
+        )
+        subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
+        return
+    base = "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0"
+    archive = download(f"{base}/{RCODESIGN}.tar.gz", work / f"{RCODESIGN}.tar.gz", RCODESIGN_SHA256)
+    if not (work / RCODESIGN).exists():
+        with tarfile.open(archive) as tar:
+            tar.extractall(work, filter="data")
+    subprocess.run([str(work / RCODESIGN / "rcodesign"), "sign", str(app)], check=True, capture_output=True)
 
 
 def fetch_python(arch: str, work: Path) -> Path:
     name, digest = ARCHES[arch]
     file = f"cpython-{PYTHON}+{RELEASE}-{name}-apple-darwin-install_only_stripped.tar.gz"
-    archive = work / file
-    if not archive.exists():
-        url = f"https://github.com/astral-sh/python-build-standalone/releases/download/{RELEASE}/{file}"
-        urllib.request.urlretrieve(url, archive)
-    if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
-        archive.unlink()
-        sys.exit("The Python download does not match its checksum")
+    url = f"https://github.com/astral-sh/python-build-standalone/releases/download/{RELEASE}/{file}"
+    archive = download(url, work / file, digest)
     target = work / f"python-{arch}"
     shutil.rmtree(target, ignore_errors=True)
     with tarfile.open(archive) as tar:
@@ -94,16 +124,14 @@ def build(arch: str, out: Path, version: str) -> Path:
         shutil.rmtree(path) if path.is_dir() else path.unlink(missing_ok=True)
     (resources / "python/lib").mkdir(parents=True)
     shutil.copytree(library, resources / "python/lib/python3.13", symlinks=True)
-    # Beside the launcher, macOS treats Python as part of this app, with its name and icon.
-    shutil.copy2(python / "bin/python3.13", macos / "python")
+    (app / "Contents/Frameworks").mkdir()
+    shutil.copy2(python / "lib/libpython3.13.dylib", app / "Contents/Frameworks")
 
     install_packages(arch, work, resources / "app")
     shutil.copytree(ROOT / "housecues", resources / "app/housecues", ignore=shutil.ignore_patterns("__pycache__"))
     compileall.compile_dir(resources, quiet=2, workers=0, stripdir=str(resources))
 
-    launcher = macos / "House Cues"
-    launcher.write_text(LAUNCHER)
-    launcher.chmod(0o755)
+    compile_launcher(arch, macos / "House Cues")
     shutil.copy2(HERE / "icon.icns", resources / "icon.icns")
     shutil.copy2(ROOT / "LICENSE", resources)
     (app / "Contents/PkgInfo").write_text("APPL????")
@@ -112,26 +140,21 @@ def build(arch: str, out: Path, version: str) -> Path:
             {
                 "CFBundleName": "House Cues",
                 "CFBundleDisplayName": "House Cues",
-                "CFBundleIdentifier": "io.github.house-cues",
+                "CFBundleIdentifier": "io.github.housecues",
                 "CFBundleExecutable": "House Cues",
                 "CFBundleIconFile": "icon",
                 "CFBundlePackageType": "APPL",
                 "CFBundleShortVersionString": version,
                 "CFBundleVersion": version,
                 "LSMinimumSystemVersion": MIN_MACOS,
-                # The launcher is a script, so macOS cannot tell by itself that Rosetta is not needed.
-                "LSArchitecturePriority": [arch],
-                "LSRequiresNativeExecution": arch == "arm64",
                 "LSApplicationCategoryType": "public.app-category.music",
                 "NSHighResolutionCapable": True,
                 "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
+                **{f"NS{place}UsageDescription": MUSIC for place in PROTECTED},
             },
             file,
         )
-    if sys.platform == "darwin":
-        # No developer certificate, but this seals the bundle so macOS does not call it damaged.
-        subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app)], check=True)
-        subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
+    sign(app, work)
 
     archive = out / f"House-Cues-{version}-{'apple-silicon' if arch == 'arm64' else 'intel'}.zip"
     archive.unlink(missing_ok=True)

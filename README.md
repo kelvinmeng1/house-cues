@@ -26,6 +26,8 @@ You need a Mac with macOS 14 or later.
 4. Check the result. Press a pad to jump to its cue, and an empty pad to set one. The arrow keys move the selected cue by a beat, or by a measure with Shift. Space plays.
 5. Press **Export**.
 
+The first time you use music from an external drive, macOS asks whether House Cues may read it. Press **Allow**. Without a paid Apple certificate, macOS may ask again after an update. If you pressed Don't Allow, change it in **System Settings > Privacy & Security > Files and Folders**.
+
 ### Import the cues into rekordbox
 
 First time only:
@@ -63,7 +65,7 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 python -m housecues
 pytest && ruff check .
-python3.13 packaging/build_mac.py --arch arm64   # makes dist/*.zip
+python3.13 packaging/build_mac.py --arch arm64   # makes dist/*.zip; on Linux, pip install ziglang first
 ```
 
 Pushing a tag such as `v0.1.0` builds both Mac versions and publishes them as a release.

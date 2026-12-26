@@ -1,3 +1,4 @@
+import errno
 import time
 import urllib.error
 import urllib.request
@@ -5,7 +6,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from housecues import rbxml, session
+from housecues import audio, rbxml, session
 from housecues.cues import Cue
 from housecues.server import Server
 
@@ -108,6 +109,17 @@ def test_missing_file_is_reported_and_the_queue_finishes(opened):
         time.sleep(0.01)
     assert opened.errors == {"11": "File not found"}
     assert opened.status()["total"] == 1
+
+
+@pytest.mark.parametrize("code", [errno.EPERM, errno.EACCES])
+def test_blocked_drive_is_explained(opened, monkeypatch, code):
+    def deny(path, *args):
+        raise PermissionError(code, "Operation not permitted", path)
+
+    monkeypatch.setattr(audio.av, "open", deny)
+    monkeypatch.setattr(audio.Path, "is_file", lambda self: True)
+    with pytest.raises(audio.AccessError, match="^No access to the drive MIXING$"):
+        audio.load("/Volumes/MIXING/song.mp3")
 
 
 def test_rejects_other_xml(opened, tmp_path):

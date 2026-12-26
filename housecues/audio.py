@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 from pathlib import Path
 
 import av
@@ -13,6 +14,17 @@ AUDIO_EXTENSIONS = {".mp3", ".wav", ".aif", ".aiff", ".flac", ".m4a", ".aac", ".
 
 class AudioError(Exception):
     """The file is missing, unreadable, or has no audio in it."""
+
+
+class AccessError(AudioError):
+    """The system did not let the app read the file."""
+
+
+def _access_error(path: Path) -> AccessError:
+    parts = path.parts
+    if len(parts) > 2 and parts[1] == "Volumes":
+        return AccessError(f"No access to the drive {parts[2]}")
+    return AccessError("No access to this file")
 
 
 def load(path: str | Path) -> np.ndarray:
@@ -36,7 +48,9 @@ def load(path: str | Path) -> np.ndarray:
                     chunks.extend(f.to_ndarray() for f in resampler.resample(frame))
             chunks.extend(f.to_ndarray() for f in resampler.resample(None))
     except (av.error.FFmpegError, OSError) as exc:
-        raise AudioError(f"Could not read this file ({exc})") from exc
+        if exc.errno in (errno.EPERM, errno.EACCES):
+            raise _access_error(path) from exc
+        raise AudioError("This file is damaged or not a supported format") from exc
     if not chunks:
         raise AudioError("No audio in this file")
     return np.concatenate(chunks, axis=1).astype(np.float32, copy=False)

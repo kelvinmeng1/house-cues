@@ -107,6 +107,8 @@ def _read_track(element: ET.Element) -> Track:
 def read(path: str | Path) -> Library:
     try:
         root = ET.parse(path).getroot()
+    except PermissionError as exc:
+        raise XmlError("The system did not let House Cues read this file") from exc
     except (ET.ParseError, OSError, UnicodeDecodeError) as exc:
         raise XmlError("This file could not be read as XML") from exc
     collection = root.find("COLLECTION")

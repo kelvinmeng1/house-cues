@@ -107,6 +107,17 @@
   <form method="dialog"><button class="primary">Done</button></form>
 </dialog>
 
+<dialog id="blocked">
+  <h1>macOS is blocking your music</h1>
+  <p id="blockedReason"></p>
+  <ol>
+    <li>Open <b>Privacy &amp; Security &gt; Files and Folders</b> and turn on access under <b>House Cues</b>.</li>
+    <li>If House Cues is not listed there, go back, open <b>Full Disk Access</b>, press <b>+</b> and add House Cues.</li>
+    <li>Quit and reopen House Cues, then find cues again.</li>
+  </ol>
+  <form method="dialog"><button>Close</button> <button id="privacy" type="button" class="primary">Open settings</button></form>
+</dialog>
+
 <audio id="audio" preload="auto"></audio>
 <script src="app.js"></script>
 </body>

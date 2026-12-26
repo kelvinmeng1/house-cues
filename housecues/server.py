@@ -7,6 +7,7 @@ import mimetypes
 import os
 import re
 import secrets
+import subprocess
 import sys
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -153,6 +154,10 @@ class Handler(BaseHTTPRequestHandler):
         elif route == "api/settings":
             session.strict = bool(data["strict"])
             session.include_single_memory = bool(data["single"])
+        elif route == "api/privacy":
+            if sys.platform == "darwin":
+                page = "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"
+                subprocess.run(["open", page], check=False)
         elif route == "api/cues":
             session.set_cues(data["id"], data["cues"])
         elif route == "api/export":

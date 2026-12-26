@@ -131,28 +131,44 @@ def planned(count, sections=VOCALS, **options):
 
 def test_short_track_has_phrases_on_memory_cues_and_vocals_on_pads():
     pads, memory, covered = planned(10)
-    # The three longest vocals, in track order, each cue on a beat outside the vocal itself.
-    assert [(c.kind, c.time) for c in pads] == [
-        ("start", 0.0),
-        ("vocal_in", 40.0),
-        ("vocal_out", 50.5),
-        ("vocal_in", 200.0),
-        ("vocal_out", 220.0),
-        ("vocal_in", 300.0),
-        ("vocal_out", 315.0),
+    # The whole vocal from start to end, then the two longest of its three breaks and part of the last.
+    assert [(c.name, c.time) for c in pads] == [
+        ("First beat", 0.0),
+        ("Vocals start", 40.0),
+        ("Vocals out", 50.5),
+        ("Vocals out", 103.0),
+        ("Vocals in", 200.0),
+        ("Vocals out", 220.0),
+        ("Vocals in", 300.0),
+        ("Vocals end", 315.0),
     ]
-    assert (len(memory), covered) == (10, 10)
+    # The beginning is pad A only, so memory cues start at phrase 2.
+    assert [c.name for c in memory] == [f"Phrase {n}" for n in range(2, 11)]
+    assert covered == 10
 
 
 @pytest.mark.parametrize(
-    ("count", "phrase_pads", "vocal_pads"), [(11, 0, 6), (12, 1, 6), (13, 2, 5), (14, 3, 4), (17, 6, 1), (18, 7, 0)]
+    ("count", "phrase_pads", "vocals_on_pads"),
+    [
+        (11, 0, ["start", "out", "out", "in", "out", "in", "end"]),
+        (13, 2, ["start", "out", "in", "out", "end"]),
+        (14, 3, ["start", "out", "in", "end"]),
+        (16, 5, ["start", "end"]),
+        (17, 6, ["start"]),
+        (18, 7, []),
+    ],
 )
-def test_every_phrase_is_covered_before_vocals(count, phrase_pads, vocal_pads):
+def test_every_phrase_is_covered_before_vocals(count, phrase_pads, vocals_on_pads):
     pads, memory, covered = planned(count)
     assert covered == count
     assert len(memory) == 10
     assert sum(c.kind == "phrase" for c in pads) == phrase_pads
-    assert sum(c.kind.startswith("vocal") for c in pads) == vocal_pads
+    assert [c.name.removeprefix("Vocals ") for c in pads if c.kind.startswith("vocal")] == vocals_on_pads
+
+
+def test_vocals_until_the_end_of_the_track_have_no_end_cue():
+    pads, _, _ = planned(4, [vocals.Section(40, 1200, 900)])
+    assert [c.name for c in pads] == ["First beat", "Vocals start"]
 
 
 def test_very_long_track_fills_every_slot():

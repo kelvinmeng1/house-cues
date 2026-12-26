@@ -2,9 +2,9 @@
 
 Sets cues on your house tracks for rekordbox, so you don't have to do it by hand.
 
-- **Memory cues** on every 16-measure phrase, named Phrase 1, Phrase 2 and so on. When a track has more phrases than rekordbox has memory cues, the rest go on hot cues.
-- **Hot cue A** on the first beat.
-- **The other hot cues** where vocals come in and go out, for up to three of the longest vocal sections. Phrases come first, so long tracks get fewer vocal cues.
+- **Hot cue A** on the first beat, which is also phrase 1.
+- **Memory cues** on every other 16-measure phrase, named Phrase 2, Phrase 3 and so on. When a track has more phrases than rekordbox has memory cues, the rest go on hot cues.
+- **The hot cues left over** go to vocals: first where they start and where they leave the track for good, then the breaks in between, longest first.
 
 Tracks that already have cues are skipped. The app never touches your rekordbox library: it saves an XML file that you import yourself. All analysis happens on your computer.
 
@@ -45,7 +45,7 @@ Right-click the *tracks*, not the playlist. Since version 5.6.1, importing a pla
 
 - **Cues are only as good as the beatgrid.** They land on rekordbox's own beats, so fix the grid first if it is off.
 - **Phrases are not always 16 measures.** If a track clearly has a shorter or longer section, the app follows the music and carries on in 16s from there. Tick **Make every phrase exactly 16 measures** to turn that off.
-- **rekordbox keeps 10 memory cues per track.** Past that, pad A covers phrase 1 and the phrases with the biggest changes go on pads B to H. That makes room for 18 phrases, about 9 minutes at 124 BPM. Beyond 18, the least noticeable ones are left out.
+- **rekordbox keeps 10 memory cues per track.** With phrase 1 on pad A, that covers 11 phrases. Past that, the phrases with the biggest changes go on pads B to H. That makes room for 18 phrases, about 9 minutes at 124 BPM. Beyond 18, the least noticeable ones are left out.
 - **rekordbox may have added a memory cue by itself.** Tick **Include tracks with only one memory cue** if it did. That cue is kept.
 - **Vocal detection makes mistakes.** Synths that sound like a voice can be marked, and very quiet or heavily chopped vocals can be missed.
 - **Audio files without rekordbox** can be added directly. The app then estimates the beatgrid, assuming a steady tempo between 110 and 140 BPM, so the XML route is more accurate.

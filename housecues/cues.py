@@ -12,7 +12,6 @@ from .vocals import Section
 MEMORY = -1  # rekordbox's Num for a memory cue; hot cues are 0 (A) to 7 (H)
 MAX_MEMORY_CUES = 10  # rekordbox keeps no more than this per track
 PADS = 8
-MAX_VOCAL_SECTIONS = 3
 
 COLORS = {
     "start": (40, 226, 20),
@@ -35,15 +34,23 @@ class Cue:
 
 
 def _vocal_cues(grid: Grid, vocals: Sequence[Section], first_beat: int, pads: int) -> list[tuple[int, str, str]]:
-    """In and out cues for the longest sections that fit on `pads`, as (beat, name, kind)."""
-    cues: list[tuple[int, str, str]] = []
-    for section in sorted(vocals, key=lambda s: s.level, reverse=True)[:MAX_VOCAL_SECTIONS]:
-        begin = max(first_beat, grid.at_or_before(section.start, tolerance=0.1))
-        end = max(begin + 1, grid.at_or_after(section.end, tolerance=0.1))
-        cues.append((begin, "Vocals in", "vocal_in"))
-        if end < len(grid.times):
-            cues.append((end, "Vocals out", "vocal_out"))
-    return cues[:pads]  # with an odd pad left, the last section gets only its start
+    """Cues for `pads` pads, most important first, as (beat, name, kind).
+
+    Where the vocals first start and where they leave for good come before anything else. Then
+    come the breaks between sections, longest first, each marked where the voice stops and returns.
+    """
+    if not vocals:
+        return []
+    ordered = sorted(vocals, key=lambda s: s.start)
+    begins = [max(first_beat, grid.at_or_before(s.start, tolerance=0.1)) for s in ordered]
+    ends = [grid.at_or_after(s.end, tolerance=0.1) for s in ordered]
+    cues = [(begins[0], "Vocals start", "vocal_in")]
+    if ordered[-1].end <= grid.times[-1]:  # otherwise they last until the track does
+        cues.append((ends[-1], "Vocals end", "vocal_out"))
+    breaks = sorted(zip(ends[:-1], begins[1:], strict=True), key=lambda b: b[0] - b[1])
+    for stop, back in breaks:
+        cues += [(stop, "Vocals out", "vocal_out"), (back, "Vocals in", "vocal_in")]
+    return cues[:pads]
 
 
 def plan(
@@ -55,12 +62,11 @@ def plan(
 ) -> list[Cue]:
     """Cover every phrase first, then give vocals the pads that are left.
 
-    Phrases go on memory cues. When there are more phrases than memory cues, pad A already covers
-    phrase 1, and the phrases where the music changes most move to pads.
+    Pad A marks the beginning, which is also phrase 1. The other phrases go on memory cues, and
+    when those run out, the phrases where the music changes most move to pads.
     """
-    starts = list(enumerate(zip(phrases.beats, phrases.strength, strict=True), start=1))
-    if len(starts) > memory_slots:
-        starts = [s for s in starts if s[1][0] != first_beat]
+    numbered = enumerate(zip(phrases.beats, phrases.strength, strict=True), start=1)
+    starts = [s for s in numbered if s[1][0] != first_beat]
     pads = PADS - 1
     if len(starts) > memory_slots + pads:
         # More phrases than rekordbox has room for, about 9 minutes of music. Keep the clearest.

@@ -37,7 +37,7 @@ The window uses Microsoft Edge WebView2. Windows 11 has it, and the installer of
 
 1. In rekordbox, choose **File > Export Collection in xml format**. Export again whenever you have added or edited tracks, because importing the cues also brings back the track details from this file.
 2. In House Cues, press **Open rekordbox XML** and pick a playlist. Tracks without cues are at the top.
-3. Select tracks and press **Find cues**. On an Apple silicon Mac, a track takes about 10 to 30 seconds. Other computers can need a minute or more.
+3. Select tracks and press **Find cues**. On an Apple silicon Mac, a track takes about 10 to 30 seconds. Other computers use the processor, which can take from about one minute to more than five per track.
 4. Check the result. Press a pad to jump to its cue, and an empty pad to set one. The arrow keys move the selected cue by a beat, or by a measure with Shift. Space plays.
 5. Press **Export**.
 

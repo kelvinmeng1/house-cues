@@ -18,7 +18,7 @@ from .cues import MAX_MEMORY_CUES, MEMORY, Cue
 from .grid import Tempo
 from .vocals import VocalDetector
 
-CACHE_VERSION = 5
+CACHE_VERSION = 6
 
 
 def data_folder() -> Path:

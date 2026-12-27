@@ -13,16 +13,21 @@ PHRASE_BARS = 16
 
 # House is built in 16s, so any other length has to be earned by a clear change in the music.
 # Costs are in the same unit as novelty, where an obvious section change scores around 3 to 6.
-LENGTH_COST = {16: 0.0, 8: 4.0, 24: 5.0, 12: 7.0, 20: 7.0}
+# A 24 costs no more than an 8, or every longer phrase would be split into 8 and 16 where nothing changes.
+LENGTH_COST = {16: 0.0, 8: 4.0, 24: 4.0, 12: 7.0, 20: 7.0}
 SHORTEST = min(LENGTH_COST)
 # The music before the first full phrase, by how many measures it is past a multiple of 16.
 LEAD_COST = {0: 0.0, 8: 2.0, 4: 4.0, 12: 4.0}
 OTHER_LEAD_COST = 7.0
 # Straight 16s are kept unless other lengths fit the music better by this much in total.
 MISFIT = 6.0
+# The first full phrase may start off the count of 16 if the music changes this much more there.
+FIRST_MISFIT = 5.0
 
 BASS_BANDS = 5  # of the 24 loudness bands: up to about 110 Hz, which is the kick and the bass line
 DROP_BONUS = 2.0
+BASS_IN = 0.75  # of the usual level when the bass is playing; pads and bass-heavy vocals can reach this
+BASS_FULL = 0.88  # the kick and bass are really back
 
 
 @dataclass(frozen=True)
@@ -89,14 +94,17 @@ def favour_drops(score: np.ndarray, features: np.ndarray, grid: Grid, first_beat
         return score
     level = features[:, :BASS_BANDS].mean(axis=1)
     level = np.array([level[b : b + BEATS_PER_BAR].mean() for b in bars])
-    bass = level > 0.75 * np.percentile(level, 75)
+    usual = np.percentile(level, 75)
+    bass = level > BASS_IN * usual
+    full = level > BASS_FULL * usual
     score = score.copy()
     for bar in range(4, len(bars) - 4):
         if bass[bar : bar + 4].all() and not bass[bar - 2 : bar].any():
-            score[bars[bar]] += DROP_BONUS
+            if full[bar]:
+                score[bars[bar]] += DROP_BONUS
         elif bass[bar - 4 : bar].all() and not bass[bar]:
             soon = range(bar + 1, bar + SHORTEST)
-            if any(bass[b : b + 2].all() for b in soon):
+            if any(full[b : b + 2].all() for b in soon):
                 score[bars[bar]] = min(score[bars[bar]], 0.0)
     return score
 
@@ -123,6 +131,20 @@ def _best_starts(gains: np.ndarray, costs: dict[int, float]) -> tuple[list[int],
     return starts[::-1], fit
 
 
+def _settle_first(chosen: list[int], gains: np.ndarray) -> list[int]:
+    """Move the first full phrase onto the change it belongs to, leaving the later count alone.
+
+    Counting 16s back from the rest of the song can land where nothing happens, when the first
+    phrase is itself longer or shorter than 16. A start on a multiple of 4 is a normal intro.
+    """
+    if len(chosen) < 3 or chosen[1] % 4 == 0:
+        return chosen
+    first, second = chosen[1:3]
+    options = [second - n for n in LENGTH_COST if SHORTEST <= second - n < SHORTEST + PHRASE_BARS]
+    better = max(options, key=lambda bar: gains[bar], default=first)
+    return [0, better, *chosen[2:]] if gains[better] - gains[first] >= FIRST_MISFIT else chosen
+
+
 def find(score: np.ndarray, grid: Grid, first_beat: int, *, strict: bool = False) -> Phrases:
     """Choose phrase starts that land on real changes.
 
@@ -138,6 +160,7 @@ def find(score: np.ndarray, grid: Grid, first_beat: int, *, strict: bool = False
         other, other_fit = _best_starts(gains, LENGTH_COST)
         if other_fit - fit >= MISFIT:
             chosen = other
+        chosen = _settle_first(chosen, gains)
     # A "phrase" starting in the last couple of measures is just the ending ringing out.
     while len(chosen) > 1 and len(bars) - chosen[-1] < 4:
         chosen.pop()

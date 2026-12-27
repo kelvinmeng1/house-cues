@@ -78,6 +78,46 @@ def test_dropout_inside_a_phrase_does_not_split_it():
     assert phrase_bars(mono, grid.Tempo(0.0, 124.0))[1] == [0, 16, 32, 48, 64]
 
 
+@pytest.mark.parametrize("longer", [20, 24])
+def test_longer_phrase_moves_the_count_after_it(longer):
+    mono = house([(16, "kick hat"), (16, FULL), (longer, "pad"), (16, FULL), (16, "kick hat"), (16, FULL)])
+    expected = [0, 16, 32, 32 + longer, 48 + longer, 64 + longer]
+    assert phrase_bars(mono, grid.Tempo(0.0, 124.0))[1] == expected
+
+
+def bass_changes(levels):
+    """The scores after favour_drops, from the bass level of each measure and a score of 3 everywhere."""
+    beats = grid.build([grid.Tempo(0.0, 120.0)], len(levels) * 2.0)
+    features = np.repeat(np.array(levels, dtype=float), 4)[: len(beats.times), None] * np.ones(24)
+    return phrases.favour_drops(np.full(len(features), 3.0), features, beats, 0)[::4]
+
+
+def test_pads_in_a_breakdown_are_not_taken_for_the_bass_coming_back():
+    scores = bass_changes([1.0] * 16 + [0.7, 0.7, 0.8, 0.8, 0.8, 0.8] + [0.7] * 10 + [1.0] * 16)
+    assert scores[16] == 3  # the breakdown keeps its score
+    assert scores[18] == 3  # and the pads are not a drop
+    assert scores[32] == 5
+
+
+def test_bass_leaving_just_before_a_drop_loses_its_score():
+    scores = bass_changes([1.0] * 16 + [0.5] * 4 + [1.0] * 28)
+    assert (scores[16], scores[20]) == (0, 5)
+
+
+def first_starts(changes):
+    beats = grid.build([grid.Tempo(0.0, 120.0)], 100 * 2.0)
+    score = np.full(len(beats.times), -0.5)
+    for bar, change in changes.items():
+        score[bar * 4] = change
+    return [b / 4 for b in phrases.find(score, beats, 0).beats][:4]
+
+
+def test_first_phrase_starts_on_its_own_change_when_it_is_not_16_long():
+    later = {34: 2.0, 50: 4.0, 66: 4.0, 82: 3.0}
+    assert first_starts({22: 5.5, **later}) == [0, 22, 34, 50]
+    assert first_starts({22: 1.0, **later}) == [0, 18, 34, 50]
+
+
 def test_strict_mode_only_uses_16s():
     mono = house([(16, "kick hat"), (16, FULL), (8, "pad"), (16, FULL), (16, "kick")])
     bars = phrase_bars(mono, grid.Tempo(0.0, 124.0), strict=True)[1]

@@ -62,7 +62,7 @@ Right-click the *tracks*, not the playlist. Since version 5.6.1, importing a pla
 ## Good to know
 
 - **Cues are only as good as the beatgrid.** They land on rekordbox's own beats, so fix the grid first if it is off.
-- **Phrases are not always 16 measures.** The app first tries 16 measures throughout, after a short intro if there is one. Only when the music clearly does not fit that does it follow the shorter and longer sections. A fill or drop-out right before a drop belongs to the phrase before it. Tick **Make every phrase exactly 16 measures** to turn that off.
+- **Phrases are not always 16 measures.** The app first tries 16 measures throughout, after a short intro if there is one. Only when the music clearly does not fit that does it follow the shorter and longer sections. A fill or drop-out right before a drop belongs to the phrase before it. The first phrase after the intro can be longer or shorter than 16 when the music changes there and the rest of the track counts from somewhere else. Tick **Make every phrase exactly 16 measures** to turn that off.
 - **rekordbox keeps 10 memory cues per track.** With phrase 1 on pad A, that covers 11 phrases. Past that, the phrases with the biggest changes go on pads D to H. That makes room for 16 phrases, about 8 minutes at 124 BPM, or 18 without vocal cues. Beyond that, the least noticeable ones are left out.
 - **rekordbox may have added a memory cue by itself.** Tick **Include tracks with only one memory cue** if it did. That cue is kept.
 - **Vocals are optional.** Tick **Leave out vocal cues** for phrases only, on hot cues A to H in order. It takes only a few seconds per track.
